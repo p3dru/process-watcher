@@ -41,6 +41,18 @@ function spawn(argv) {
     Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
 }
 
+// Estado da extensão segundo o próprio GNOME (1 = ativa, 3 = erro, ...) e o erro, se houver.
+function logExtension() {
+    const ext = Main.extensionManager.lookup(UUID);
+    if (!ext) {
+        log('ext-state NOT-FOUND');
+        return;
+    }
+    log(`ext-state ${ext.state} error=${ext.error || '-'}`);
+    for (const e of Main.extensionManager.getExtensionErrors?.(UUID) ?? [])
+        log(`ext-error ${e}`);
+}
+
 function container(id) {
     return indicator()?._snap?.docker?.items?.find(c => c.id === id);
 }
@@ -48,9 +60,12 @@ function container(id) {
 export default class Harness extends Extension {
     enable() {
         const steps = [
+            [5, () => logExtension()],
             [8, () => Main.overview.visible && Main.overview.hide()],
             [10, () => {
                 log(`indicator ${indicator() ? 'present' : 'MISSING'}`);
+                if (!indicator())
+                    logExtension();
                 shot('01-barra');
             }],
             [11, () => indicator()?.menu.open()],

@@ -45,6 +45,7 @@ dbus-run-session -- bash -c '
   gnome-shell --headless --virtual-monitor 1280x900 --wayland --no-x11 >"'"$LOG"'" 2>&1 & GS=$!
   for i in $(seq 1 90); do grep -q "PW-SMOKE done" "'"$LOG"'" 2>/dev/null && break; sleep 1; done
   pgrep -fc "^/usr/bin/python3 .*/collector/daemon[.]py" > "'"$WORK"'/daemons-on"
+  gsettings get org.gnome.shell enabled-extensions > "'"$WORK"'/enabled-list"
   gsettings set org.gnome.shell enabled-extensions "[\"harness@process-watcher.test\"]"
   sleep 3
   pgrep -fc "^/usr/bin/python3 .*/collector/daemon[.]py" > "'"$WORK"'/daemons-off"
@@ -61,8 +62,19 @@ check "ação confirmada parou o b2"    'grep -q "PW-SMOKE b2-after exited" "$LO
 check "queda do c3 detectada"         'grep -q "PW-SMOKE c3-after exited" "$LOG"'
 check "alerta de contêiner parado"    'grep -q "PW-SMOKE notifications .*Contêiner parou: redis" "$LOG"'
 check "sem alerta para parada manual" '! grep -q "Contêiner parou: api-disasterscan" "$LOG"'
-check "sem erros de JS da extensão"   '! grep -E "JS ERROR|\[process-watcher\]" "$LOG" | grep -qiv "harness"'
+check "sem erros de JS da extensão"   '! grep -E "JS ERROR|\[process-watcher\]|ext-error|had error" "$LOG" | grep -qiv "harness"'
 check "botões de ação visíveis"       'grep -qE "PW-SMOKE action-button-width ([1-9][0-9])" "$LOG"'
 check "capturas salvas"               '[[ $(ls "$OUT"/*.png 2>/dev/null | wc -l) -ge 5 ]]'
 check "coletor encerrou ao desativar" '[[ "$(cat $WORK/daemons-off 2>/dev/null)" == "0" ]]'
+if (( fail )); then
+  # Na CI o log completo fica no artefato; aqui vai o essencial direto na saída.
+  echo
+  echo "---- diagnóstico (gnome-shell.log) ----"
+  grep -nE "PW-SMOKE|process-watcher|JS ERROR|JS WARNING|Gjs-CRITICAL|had error|Extension|extension" "$LOG" \
+    | grep -vE "extensions.gnome.org" | head -80
+  echo "---- extensões ativas: $(cat "$WORK/enabled-list" 2>/dev/null)"
+  echo "---- pasta de extensões:"; ls -la "$EXT" "$EXT/$UUID" 2>&1 | head -30
+  echo "---- últimas linhas ----"
+  tail -25 "$LOG"
+fi
 exit $fail
