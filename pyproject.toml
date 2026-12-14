@@ -1,0 +1,17 @@
+[project]
+name = "process-watcher-collector"
+version = "0.1.0"
+description = "Coletor Python da extensão Process Watcher"
+requires-python = ">=3.10"
+dependencies = ["psutil>=5.9"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/python"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <enum id="org.gnome.shell.extensions.process-watcher.CogColor">
+    <value nick="light" value="0"/>
+    <value nick="blue" value="1"/>
+    <value nick="green" value="2"/>
+    <value nick="orange" value="3"/>
+  </enum>
+  <schema id="org.gnome.shell.extensions.process-watcher" path="/org/gnome/shell/extensions/process-watcher/">
+    <!-- Barra -->
+    <key name="show-cpu" type="b"><default>true</default><summary>Mostrar CPU na barra</summary></key>
+    <key name="show-ram" type="b"><default>true</default><summary>Mostrar RAM na barra</summary></key>
+    <key name="show-containers" type="b"><default>true</default><summary>Mostrar contêineres na barra</summary></key>
+    <key name="cog-color" enum="org.gnome.shell.extensions.process-watcher.CogColor">
+      <default>'light'</default><summary>Cor da engrenagem (renderizada com o Sculta)</summary>
+    </key>
+    <!-- Atualização -->
+    <key name="interval-sys" type="i"><range min="1" max="10"/><default>2</default>
+      <summary>Intervalo de CPU, RAM e processos (s)</summary></key>
+    <key name="interval-ports" type="i"><range min="2" max="60"/><default>5</default>
+      <summary>Intervalo das portas (s)</summary></key>
+    <key name="interval-docker" type="i"><range min="2" max="60"/><default>5</default>
+      <summary>Intervalo do Docker (s)</summary></key>
+    <key name="history-minutes" type="i"><range min="1" max="15"/><default>3</default>
+      <summary>Minutos de histórico no gráfico</summary></key>
+    <!-- Alertas -->
+    <key name="alerts-enabled" type="b"><default>true</default><summary>Ativar alertas</summary></key>
+    <key name="alert-cpu" type="i"><range min="10" max="100"/><default>90</default>
+      <summary>Limite de CPU (%)</summary></key>
+    <key name="alert-ram" type="i"><range min="10" max="100"/><default>90</default>
+      <summary>Limite de RAM (%)</summary></key>
+    <key name="alert-sustain" type="i"><range min="2" max="300"/><default>20</default>
+      <summary>Tempo acima do limite antes de alertar (s)</summary></key>
+    <key name="alert-new-port" type="b"><default>true</default><summary>Alertar porta pública nova</summary></key>
+    <key name="alert-container-down" type="b"><default>true</default><summary>Alertar contêiner que parou</summary></key>
+    <key name="alert-cooldown" type="i"><range min="30" max="3600"/><default>300</default>
+      <summary>Intervalo mínimo entre alertas iguais (s)</summary></key>
+    <!-- Ações -->
+    <key name="actions-enabled" type="b"><default>true</default><summary>Mostrar ações rápidas</summary></key>
+    <key name="confirm-actions" type="b"><default>true</default><summary>Pedir confirmação antes das ações</summary></key>
+  </schema>
+</schemalist>

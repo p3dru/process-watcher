@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint (ESLint, Ruff, schema)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx eslint extension tests/shell
+      - run: pipx run ruff check .
+      - run: pipx run ruff format --check .
+      - name: Validar schema do GSettings
+        run: glib-compile-schemas --strict --dry-run extension/schemas
+
+  test:
+    name: Coletor (pytest, Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install psutil pytest
+      - run: python -m pytest
+
+  smoke:
+    name: Teste de fumaça (GNOME Shell 46 headless)
+    runs-on: ubuntu-24.04
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar GNOME Shell
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            gnome-shell gnome-shell-extension-prefs librsvg2-common \
+            dbus dbus-x11 python3-psutil curl
+      - run: tests/shell/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-output
+          path: smoke-output/
+
+  pack:
+    name: Pacote da extensão
+    runs-on: ubuntu-24.04
+    needs: [smoke]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: make pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-zip
+          path: dist/*.zip
+      - name: Publicar release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes

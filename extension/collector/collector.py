@@ -1,0 +1,335 @@
+"""Coleta de dados do Process Watcher.
+
+Lê CPU, memória, temperatura, processos, portas em escuta e contêineres Docker.
+Cada fonte tem o próprio intervalo, para gastar o mínimo de CPU.
+
+O Docker é acessado direto pela API no socket Unix, sem chamar o comando
+`docker` (que custaria muito mais por ciclo). Leituras usam GET; as ações
+(start/stop/restart) usam POST e só acontecem quando o usuário pede.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import socket
+import threading
+import time
+
+import psutil
+
+DEFAULT_SOCK = "/var/run/docker.sock"
+DEFAULT_INTERVALS = {"sys": 2.0, "ports": 5.0, "docker": 5.0, "dstats": 10.0}
+TOP_PROCS = 6
+MAX_CONTAINERS = 10
+DOCKER_ACTIONS = ("start", "stop", "restart")
+
+
+def docker_sock() -> str:
+    return os.environ.get("PW_DOCKER_SOCK", DEFAULT_SOCK)
+
+
+# ---------------------------------------------------------------- Docker ---
+class _UnixHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, path: str, timeout: float = 2.0):
+        super().__init__("localhost", timeout=timeout)
+        self._unix_path = path
+
+    def connect(self):
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(self.timeout)
+        s.connect(self._unix_path)
+        self.sock = s
+
+
+def docker_request(method: str, path: str, timeout: float = 2.0):
+    """Faz uma requisição à API do Docker. Devolve (status, corpo decodificado)."""
+    conn = _UnixHTTPConnection(docker_sock(), timeout)
+    try:
+        conn.request(method, path, headers={"Content-Length": "0"} if method == "POST" else {})
+        resp = conn.getresponse()
+        body = resp.read()
+        data = None
+        if body:
+            try:
+                data = json.loads(body)
+            except ValueError:
+                data = body.decode(errors="replace")
+        return resp.status, data
+    finally:
+        conn.close()
+
+
+def _docker_get(path: str, timeout: float = 2.0):
+    status, data = docker_request("GET", path, timeout)
+    if status != 200:
+        raise RuntimeError(f"HTTP {status}")
+    return data
+
+
+class DockerProbe:
+    """Lista contêineres e calcula CPU/memória com amostras próprias."""
+
+    def __init__(self):
+        self.prev: dict[str, tuple[int, int]] = {}  # id -> (cpu_total, system_total)
+        self.usage: dict[str, dict] = {}
+        self.known_ids: set[str] = set()
+
+    def containers(self) -> dict:
+        if not os.path.exists(docker_sock()):
+            return {"status": "ausente", "items": []}
+        try:
+            raw = _docker_get("/containers/json?all=1")
+        except PermissionError:
+            return {"status": "sem permissão", "items": []}
+        except (OSError, RuntimeError, ValueError) as e:
+            return {"status": f"erro: {e}", "items": []}
+        items = []
+        for c in raw:
+            name = (c.get("Names") or ["?"])[0].lstrip("/")
+            ports = sorted({p["PublicPort"] for p in c.get("Ports", []) if p.get("PublicPort")})
+            items.append(
+                {
+                    "id": c["Id"],
+                    "name": name,
+                    "image": c.get("Image", "").split("@")[0],
+                    "state": c.get("State", "?"),
+                    "status": c.get("Status", ""),
+                    "ports": ports,
+                }
+            )
+        items.sort(key=lambda x: (x["state"] != "running", x["name"]))
+        live = {c["id"] for c in items}
+        self.known_ids = live
+        for gone in set(self.usage) - live:
+            self.usage.pop(gone, None)
+            self.prev.pop(gone, None)
+        return {"status": "ok", "items": items[:MAX_CONTAINERS], "total": len(items)}
+
+    def stats(self, items: list[dict]) -> None:
+        for c in items:
+            if c["state"] != "running":
+                continue
+            try:
+                s = _docker_get(f"/containers/{c['id']}/stats?stream=false&one-shot=true", timeout=3)
+            except (OSError, RuntimeError, ValueError):
+                continue
+            cpu = s.get("cpu_stats", {})
+            total = cpu.get("cpu_usage", {}).get("total_usage", 0)
+            system = cpu.get("system_cpu_usage", 0)
+            ncpu = cpu.get("online_cpus") or psutil.cpu_count() or 1
+            pct = None
+            if c["id"] in self.prev:
+                pt, ps = self.prev[c["id"]]
+                dt, ds = total - pt, system - ps
+                if ds > 0 and dt >= 0:
+                    pct = dt / ds * ncpu * 100
+            self.prev[c["id"]] = (total, system)
+            mem = s.get("memory_stats", {})
+            extra = mem.get("stats", {})
+            used = mem.get("usage", 0) - extra.get("inactive_file", extra.get("cache", 0))
+            self.usage[c["id"]] = {"cpu": pct, "mem": max(used, 0)}
+
+    def action(self, action: str, cid: str) -> tuple[bool, str]:
+        if action not in DOCKER_ACTIONS:
+            return False, f"ação desconhecida: {action}"
+        if cid not in self.known_ids:
+            return False, "contêiner não encontrado"
+        try:
+            status, data = docker_request("POST", f"/containers/{cid}/{action}", timeout=30)
+        except PermissionError:
+            return False, "sem permissão no socket do Docker"
+        except OSError as e:
+            return False, f"Docker indisponível: {e}"
+        if status in (204, 304):
+            return True, "ok" if status == 204 else "já estava nesse estado"
+        msg = data.get("message") if isinstance(data, dict) else data
+        return False, f"Docker respondeu {status}: {msg}"
+
+
+# ------------------------------------------------------------- Sistema ---
+def read_system() -> dict:
+    vm = psutil.virtual_memory()
+    temp, temp_label = None, None
+    try:
+        sensors = psutil.sensors_temperatures()
+    except (AttributeError, OSError):
+        sensors = {}
+    for chip in ("coretemp", "k10temp", "zenpower", "acpitz", "thinkpad"):
+        for entry in sensors.get(chip, []):
+            if entry.current:
+                temp, temp_label = entry.current, chip
+                break
+        if temp:
+            break
+    load1 = os.getloadavg()[0]
+    ncpu = psutil.cpu_count() or 1
+    return {
+        "cpu": psutil.cpu_percent(None),
+        "mem": vm.percent,
+        "mem_used": vm.used,
+        "mem_total": vm.total,
+        "temp": temp,
+        "temp_label": temp_label,
+        "load_pct": min(load1 / ncpu * 100, 100),
+        "load1": load1,
+        "ncpu": ncpu,
+        "uptime": time.time() - psutil.boot_time(),
+        "nprocs": len(psutil.pids()),
+        "t": time.time(),
+    }
+
+
+def read_procs(limit: int = TOP_PROCS) -> list[dict]:
+    uid = os.getuid()
+    out = []
+    for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_info", "uids"]):
+        info = p.info
+        mi = info.get("memory_info")
+        uids = info.get("uids")
+        out.append(
+            {
+                "pid": info["pid"],
+                "name": info.get("name") or "?",
+                "cpu": info.get("cpu_percent") or 0.0,
+                "mem": mi.rss if mi else 0,
+                "own": bool(uids) and uids.real == uid,
+            }
+        )
+    out.sort(key=lambda x: (x["cpu"], x["mem"]), reverse=True)
+    return out[:limit]
+
+
+def kill_process(pid: int, name: str) -> tuple[bool, str]:
+    """Envia SIGTERM a um processo do próprio usuário, conferindo o nome
+    (protege contra o PID ter sido reaproveitado por outro processo)."""
+    if pid == os.getpid() or pid == os.getppid():
+        return False, "não posso encerrar o próprio monitor"
+    try:
+        p = psutil.Process(pid)
+        if p.name() != name:
+            return False, "o processo mudou desde a última leitura"
+        if p.uids().real != os.getuid():
+            return False, "processo de outro usuário"
+        p.terminate()
+        return True, "ok"
+    except psutil.NoSuchProcess:
+        return False, "o processo já terminou"
+    except psutil.AccessDenied:
+        return False, "sem permissão"
+
+
+_name_cache: dict[int, str] = {}
+
+
+def _pname(pid):
+    if pid is None:
+        return None
+    if pid not in _name_cache:
+        try:
+            _name_cache[pid] = psutil.Process(pid).name()
+        except psutil.Error:
+            return None
+    return _name_cache[pid]
+
+
+def read_ports() -> list[dict]:
+    seen: dict[tuple, dict] = {}
+    try:
+        conns = psutil.net_connections(kind="inet")
+    except psutil.AccessDenied:
+        return []
+    for c in conns:
+        if not c.laddr:
+            continue
+        tcp = c.type == socket.SOCK_STREAM
+        if tcp and c.status != psutil.CONN_LISTEN:
+            continue
+        if not tcp and c.raddr:
+            continue
+        ip, port = c.laddr.ip, c.laddr.port
+        proto = "tcp" if tcp else "udp"
+        key = (proto, port)
+        local = ip.startswith("127.") or ip == "::1"
+        entry = seen.get(key)
+        # Se a mesma porta escuta em vários endereços, mostra o mais exposto.
+        if entry is None or (entry["local"] and not local):
+            seen[key] = {
+                "proto": proto,
+                "ip": ip,
+                "port": port,
+                "local": local,
+                "proc": _pname(c.pid) or (entry or {}).get("proc"),
+            }
+        elif entry["proc"] is None:
+            entry["proc"] = _pname(c.pid)
+    if len(_name_cache) > 2000:
+        _name_cache.clear()
+    return sorted(seen.values(), key=lambda x: (x["proto"], x["port"]))
+
+
+# -------------------------------------------------------------- Thread ---
+class Collector(threading.Thread):
+    """Lê as fontes em segundo plano e chama on_update a cada leitura do sistema."""
+
+    def __init__(self, on_update, intervals: dict | None = None):
+        super().__init__(daemon=True, name="coletor")
+        self.on_update = on_update
+        self.intervals = dict(DEFAULT_INTERVALS)
+        if intervals:
+            self.set_intervals(intervals)
+        self.stop_event = threading.Event()
+        self.wake = threading.Event()
+        self.lock = threading.Lock()
+        self.docker = DockerProbe()
+        self.me = psutil.Process()
+        self.me.cpu_percent(None)
+        psutil.cpu_percent(None)
+        self.snap = {"sys": None, "procs": [], "ports": [], "docker": {"status": "…", "items": []}}
+        self.due = {k: 0.0 for k in DEFAULT_INTERVALS}
+
+    def set_intervals(self, intervals: dict) -> None:
+        for k, v in intervals.items():
+            if k in DEFAULT_INTERVALS:
+                self.intervals[k] = max(0.5, float(v))
+        self.intervals["dstats"] = max(self.intervals["dstats"], self.intervals["docker"])
+
+    def refresh(self, *sources: str) -> None:
+        """Força a leitura imediata das fontes pedidas (ex.: depois de uma ação)."""
+        for s in sources:
+            self.due[s] = 0.0
+        self.wake.set()
+
+    def run(self):
+        while not self.stop_event.is_set():
+            now = time.monotonic()
+            changed = False
+            with self.lock:
+                if now >= self.due["sys"]:
+                    self.snap["sys"] = read_system()
+                    self.snap["procs"] = read_procs()
+                    self.due["sys"] = now + self.intervals["sys"]
+                    changed = True
+                if now >= self.due["ports"]:
+                    self.snap["ports"] = read_ports()
+                    self.due["ports"] = now + self.intervals["ports"]
+                if now >= self.due["docker"]:
+                    self.snap["docker"] = self.docker.containers()
+                    self.due["docker"] = now + self.intervals["docker"]
+                    changed = True
+                if now >= self.due["dstats"] and self.snap["docker"].get("status") == "ok":
+                    self.docker.stats(self.snap["docker"]["items"])
+                    self.due["dstats"] = now + self.intervals["dstats"]
+                if changed:
+                    self.snap["docker_usage"] = dict(self.docker.usage)
+                    self.snap["self"] = {"cpu": self.me.cpu_percent(None), "rss": self.me.memory_info().rss}
+                    snap = dict(self.snap)
+            if changed:
+                self.on_update(snap)
+            self.wake.wait(max(0.05, min(self.due.values()) - time.monotonic()))
+            self.wake.clear()
+
+    def stop(self):
+        self.stop_event.set()
+        self.wake.set()

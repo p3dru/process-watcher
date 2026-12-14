@@ -1,0 +1,1 @@
+{"uuid": "harness@process-watcher.test", "name": "Process Watcher smoke harness", "description": "Só para testes", "shell-version": ["45", "46", "47", "48", "49", "50"]}

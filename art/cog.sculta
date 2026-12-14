@@ -1,0 +1,6 @@
+units("mm")
+# Engrenagem estilizada para ícone: corpo grosso, 8 dentes largos, cantos suaves
+_body = cyl(10, 5, segs=96)
+_teeth = [box(4.6, 4.8, 5, at=(10.6*cos(i*pi/4), 10.6*sin(i*pi/4), 0), rot=(0, 0, i*45)) for i in range(8)]
+_holes = [cyl(1.5, 8, segs=40, at=(6.2*cos(i*pi/3 + pi/6), 6.2*sin(i*pi/3 + pi/6), 0)) for i in range(6)]
+cog = _body | add(_teeth) | bevel(sharp, 0.45, segs=2) | cut(cyl(3.2, 8, segs=64)) | cut(_holes) | mat("cog", color=(0.93, 0.94, 0.96), metallic=0.2, roughness=0.4)

@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Teste de fumaça: carrega a extensão num GNOME Shell sem tela (headless),
+# usa um Docker simulado e confere painel, ação com confirmação, alerta,
+# preferências e o encerramento do coletor. Capturas vão para smoke-output/.
+#
+# Precisa de: gnome-shell (45+), gnome-shell-extension-prefs, dbus, python3-psutil, curl.
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+UUID="process-watcher@p3dru.github.io"
+OUT="${PW_SMOKE_OUT:-$ROOT/smoke-output}"
+WORK="$(mktemp -d)"
+LOG="$OUT/gnome-shell.log"
+mkdir -p "$OUT"; rm -f "$OUT"/*.png "$LOG"
+
+export LANG=C.UTF-8 LC_ALL=C.UTF-8
+export HOME="$WORK/home" XDG_RUNTIME_DIR="$WORK/run" PW_SMOKE_OUT="$OUT" PW_DOCKER_SOCK="$WORK/docker.sock"
+mkdir -p "$HOME/.local/share/gnome-shell/extensions" && mkdir -m 700 -p "$XDG_RUNTIME_DIR"
+EXT="$HOME/.local/share/gnome-shell/extensions"
+cp -r "$ROOT/extension" "$EXT/$UUID"
+glib-compile-schemas "$EXT/$UUID/schemas"
+cp -r "$ROOT/tests/shell/harness@process-watcher.test" "$EXT/"
+
+# O GNOME Shell precisa do barramento de sistema (em CI ele já existe).
+if [[ ! -S /run/dbus/system_bus_socket ]]; then
+  sudo -n true 2>/dev/null && SUDO=sudo || SUDO=""
+  $SUDO mkdir -p /run/dbus && $SUDO dbus-daemon --system --fork
+fi
+
+/usr/bin/python3 "$ROOT/tests/python/fake_docker.py" "$PW_DOCKER_SOCK" >/dev/null & FAKE=$!
+trap 'kill $FAKE 2>/dev/null; rm -rf "$WORK"' EXIT
+
+dbus-run-session -- bash -c '
+  gsettings set org.gnome.shell disable-user-extensions false
+  gsettings set org.gnome.shell enabled-extensions "[\"'"$UUID"'\", \"harness@process-watcher.test\"]"
+  gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+  gsettings set org.gnome.desktop.interface icon-theme Adwaita
+  export GSETTINGS_SCHEMA_DIR="'"$EXT/$UUID"'/schemas"
+  gsettings set org.gnome.shell.extensions.process-watcher interval-docker 2
+  gsettings set org.gnome.shell.extensions.process-watcher alert-cooldown 30
+  unset GSETTINGS_SCHEMA_DIR
+  gnome-shell --headless --virtual-monitor 1280x900 --wayland --no-x11 >"'"$LOG"'" 2>&1 & GS=$!
+  for i in $(seq 1 90); do grep -q "PW-SMOKE done" "'"$LOG"'" 2>/dev/null && break; sleep 1; done
+  pgrep -fc "^/usr/bin/python3 .*/collector/daemon[.]py" > "'"$WORK"'/daemons-on"
+  gsettings set org.gnome.shell enabled-extensions "[\"harness@process-watcher.test\"]"
+  sleep 3
+  pgrep -fc "^/usr/bin/python3 .*/collector/daemon[.]py" > "'"$WORK"'/daemons-off"
+  kill $GS; wait $GS 2>/dev/null
+' 2>/dev/null
+
+# ------------------------------------------------------------- conferência
+fail=0
+check() { if eval "$2"; then echo "  ok    $1"; else echo "  FALHA $1"; fail=1; fi; }
+echo "Teste de fumaça (log: $LOG)"
+check "indicador na barra"            'grep -q "PW-SMOKE indicator present" "$LOG"'
+check "coletor rodando"               '[[ "$(cat $WORK/daemons-on 2>/dev/null)" -ge 1 ]]'
+check "ação confirmada parou o b2"    'grep -q "PW-SMOKE b2-after exited" "$LOG"'
+check "queda do c3 detectada"         'grep -q "PW-SMOKE c3-after exited" "$LOG"'
+check "alerta de contêiner parado"    'grep -q "PW-SMOKE notifications .*Contêiner parou: redis" "$LOG"'
+check "sem alerta para parada manual" '! grep -q "Contêiner parou: api-disasterscan" "$LOG"'
+check "sem erros de JS da extensão"   '! grep -E "JS ERROR|\[process-watcher\]" "$LOG" | grep -qiv "harness"'
+check "botões de ação visíveis"       'grep -qE "PW-SMOKE action-button-width ([1-9][0-9])" "$LOG"'
+check "capturas salvas"               '[[ $(ls "$OUT"/*.png 2>/dev/null | wc -l) -ge 5 ]]'
+check "coletor encerrou ao desativar" '[[ "$(cat $WORK/daemons-off 2>/dev/null)" == "0" ]]'
+exit $fail

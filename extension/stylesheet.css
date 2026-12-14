@@ -1,0 +1,99 @@
+/* Process Watcher · estilo moderno e limpo (CSS do GNOME Shell / St).
+   Fonte do sistema e paleta do GNOME (Adwaita). */
+
+/* ---------- barra superior ---------- */
+.pw-bar { spacing: 2px; }
+.pw-bar-cog {
+  width: 24px;
+  height: 16px;
+  margin-right: 2px;
+  background-size: contain;
+  background-position: center;
+}
+.pw-bar-item { spacing: 3px; margin-left: 5px; }
+.pw-bar-cap { font-size: 7.5pt; font-weight: bold; color: rgba(255, 255, 255, 0.55); }
+.pw-bar-val { font-weight: bold; font-feature-settings: "tnum"; min-width: 22px; }
+
+/* ---------- caixa do menu ---------- */
+.popup-menu-content.pw-menu {
+  background-color: #1e1e22;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 18px;
+  padding: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.pw-menu-boxpointer {
+  -arrow-background-color: #1e1e22;
+  -arrow-border-color: rgba(255, 255, 255, 0.08);
+  -arrow-border-width: 1px;
+}
+.pw-item, .pw-item:hover, .pw-item:focus, .pw-item:active { padding: 0; background-color: transparent; }
+
+.pw-root { spacing: 8px; color: #f2f2f4; min-width: 440px; }
+
+/* cabeçalho */
+.pw-head { spacing: 12px; padding: 2px 4px 0 6px; }
+.pw-title { font-size: 13pt; font-weight: bold; }
+.pw-sub { font-size: 8.5pt; color: #9b9ba3; }
+
+/* cartões */
+.pw-card {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+.pw-card-head { padding-bottom: 6px; }
+.pw-card-title { font-size: 9.5pt; font-weight: bold; }
+.pw-card-count { font-size: 8.5pt; color: #9b9ba3; }
+.pw-card-body { spacing: 3px; }
+
+.pw-rings { padding: 2px 0 4px; }
+.pw-ring { height: 104px; min-width: 104px; }
+.pw-hist-head { spacing: 5px; padding-top: 4px; }
+.pw-legend { font-size: 8pt; color: #9b9ba3; margin-right: 4px; }
+.pw-spark { height: 46px; margin-top: 4px; }
+
+.pw-row { spacing: 9px; min-height: 22px; }
+.pw-name { font-size: 9.5pt; }
+.pw-val { font-size: 9.5pt; font-weight: bold; font-feature-settings: "tnum"; }
+.pw-muted { font-size: 9pt; color: #9b9ba3; font-feature-settings: "tnum"; }
+.pw-sub-muted { font-size: 8pt; color: #7d7d86; }
+
+/* mini barra de CPU por processo */
+.pw-meter { width: 44px; height: 4px; border-radius: 2px; background-color: rgba(255, 255, 255, 0.08); }
+.pw-meter-fill { height: 4px; border-radius: 2px; background-color: #33d17a; }
+.pw-meter-fill.warn { background-color: #f6d32d; }
+.pw-meter-fill.crit { background-color: #ed333b; }
+
+/* indicadores de estado */
+.pw-dot { width: 8px; height: 8px; border-radius: 4px; background-color: #5e5e66; }
+.pw-dot.on { background-color: #33d17a; }
+.pw-dot.warn { background-color: #f6d32d; }
+.pw-dot.off { background-color: #ed333b; }
+.pw-dot.cpu { background-color: #3584e4; }
+.pw-dot.mem { background-color: #9141ac; }
+
+.pw-badge {
+  font-size: 7.5pt;
+  font-weight: bold;
+  padding: 1px 7px;
+  border-radius: 99px;
+  color: #9b9ba3;
+  background-color: rgba(255, 255, 255, 0.07);
+}
+.pw-badge.pub { color: #f6d32d; background-color: rgba(246, 211, 45, 0.12); }
+
+/* botões de ação */
+.pw-actions { spacing: 2px; }
+.pw-action {
+  padding: 3px;
+  border-radius: 7px;
+  color: #9b9ba3;
+}
+.pw-action:hover { background-color: rgba(255, 255, 255, 0.1); color: #f2f2f4; }
+.pw-action:focus { background-color: rgba(53, 132, 228, 0.35); color: #ffffff; }
+.pw-action:active { background-color: rgba(255, 255, 255, 0.16); }
+.pw-action-placeholder { width: 20px; }
+
+.pw-footer { font-size: 7.5pt; color: #7d7d86; padding-top: 2px; }
