@@ -38,7 +38,11 @@ if ! gdbus call --system --dest org.freedesktop.DBus --object-path /org/freedesk
 fi
 
 /usr/bin/python3 "$ROOT/tests/python/fake_docker.py" "$PW_DOCKER_SOCK" >/dev/null & FAKE=$!
-trap 'kill $FAKE 2>/dev/null; rm -rf "$WORK"' EXIT
+# Agentes de IA de mentira: logs do Claude Code e do Codex, um Orca e uma sessão "claude".
+/usr/bin/python3 "$ROOT/tests/shell/fake_agents.py" "$HOME" "$WORK"
+export PW_ORCA_BIN="$WORK/orca"
+(cd "$HOME" && exec "$WORK/bin/claude" 300) & AGENT=$!
+trap 'kill $FAKE $AGENT 2>/dev/null; rm -rf "$WORK"' EXIT
 
 dbus-run-session -- bash -c '
   gsettings set org.gnome.shell disable-user-extensions false
@@ -53,7 +57,7 @@ dbus-run-session -- bash -c '
     echo "configuração não foi gravada antes de iniciar o GNOME Shell" >&2; exit 1
   fi
   gnome-shell --headless --virtual-monitor 1280x900 --wayland --no-x11 >"'"$LOG"'" 2>&1 & GS=$!
-  for i in $(seq 1 90); do grep -q "PW-SMOKE done" "'"$LOG"'" 2>/dev/null && break; sleep 1; done
+  for i in $(seq 1 110); do grep -q "PW-SMOKE done" "'"$LOG"'" 2>/dev/null && break; sleep 1; done
   pgrep -fc "^/usr/bin/python3 .*/collector/daemon[.]py" > "'"$WORK"'/daemons-on"
   gsettings get org.gnome.shell enabled-extensions > "'"$WORK"'/enabled-list"
   gsettings set org.gnome.shell enabled-extensions "[\"harness@process-watcher.test\"]"
@@ -74,7 +78,12 @@ check "alerta de contêiner parado"    'grep -q "PW-SMOKE notifications .*Contê
 check "sem alerta para parada manual" '! grep -q "Contêiner parou: api-disasterscan" "$LOG"'
 check "sem erros de JS da extensão"   '! grep -E "JS ERROR|\[process-watcher\]|ext-error|had error" "$LOG" | grep -qiv "harness"'
 check "botões de ação visíveis"       'grep -qE "PW-SMOKE action-button-width ([1-9][0-9])" "$LOG"'
-check "capturas salvas"               '[[ $(ls "$OUT"/*.png 2>/dev/null | wc -l) -ge 5 ]]'
+check "capturas salvas"               '[[ $(ls "$OUT"/*.png 2>/dev/null | wc -l) -ge 9 ]]'
+check "agentes de IA lidos"            'grep -qE "PW-SMOKE agents claude-block=[1-9][0-9]* codex-5h=42 orca=ok/3 sessions=[1-9]" "$LOG"'
+check "modo de edição abriu"          'grep -q "PW-SMOKE edit-bar true" "$LOG"'
+check "card escondido e reordenado"   'grep -q "PW-SMOKE layout ports-visible=false order=system,agents,procs" "$LOG"'
+check "tema claro aplicado"           'grep -q "PW-SMOKE light true" "$LOG"'
+check "busca de processo"             'grep -qE "PW-SMOKE search [1-9][0-9]* encontrados" "$LOG"'
 check "coletor encerrou ao desativar" '[[ "$(cat $WORK/daemons-off 2>/dev/null)" == "0" ]]'
 if (( fail )); then
   # Na CI o log completo fica no artefato; aqui vai o essencial direto na saída.

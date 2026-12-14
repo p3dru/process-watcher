@@ -138,3 +138,29 @@ def test_kill_refuses_monitor_itself():
 
 def test_kill_missing_process():
     assert collector.kill_process(2**22 + 7, "x") == (False, "o processo já terminou")
+
+
+def test_kill_reports_process_that_ignores_sigterm_and_force_kills_it():
+    stubborn = subprocess.Popen(["sh", "-c", "trap '' TERM; sleep 30"])
+    try:
+        time.sleep(0.2)
+        ok, msg = collector.kill_process(stubborn.pid, "sh")
+        assert not ok and "Forçar" in msg
+        assert stubborn.poll() is None
+        assert collector.kill_process(stubborn.pid, "sh", force=True) == (True, "ok")
+        assert stubborn.wait(timeout=3) == -9
+    finally:
+        stubborn.kill()
+
+
+def test_read_procs_includes_top_memory():
+    procs = collector.read_procs(limit=3)
+    top_mem = max(p.memory_info().rss for p in psutil.process_iter() if p.is_running())
+    assert len({p["pid"] for p in procs}) == len(procs)
+    assert max(p["mem"] for p in procs) >= top_mem * 0.9
+
+
+def test_read_procs_query_finds_quiet_processes(sleeper):
+    procs = collector.read_procs(limit=1, query="slee")
+    assert any(p["pid"] == sleeper.pid for p in procs)
+    assert any(p["pid"] == sleeper.pid for p in collector.read_procs(limit=1, query=str(sleeper.pid)))

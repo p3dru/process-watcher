@@ -5,15 +5,41 @@
     <value nick="blue" value="1"/>
     <value nick="green" value="2"/>
     <value nick="orange" value="3"/>
+    <value nick="auto" value="4"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.process-watcher.Theme">
+    <value nick="auto" value="0"/>
+    <value nick="dark" value="1"/>
+    <value nick="light" value="2"/>
+  </enum>
+  <enum id="org.gnome.shell.extensions.process-watcher.ProcSort">
+    <value nick="cpu" value="0"/>
+    <value nick="mem" value="1"/>
   </enum>
   <schema id="org.gnome.shell.extensions.process-watcher" path="/org/gnome/shell/extensions/process-watcher/">
     <!-- Barra -->
     <key name="show-cpu" type="b"><default>true</default><summary>Mostrar CPU na barra</summary></key>
     <key name="show-ram" type="b"><default>true</default><summary>Mostrar RAM na barra</summary></key>
     <key name="show-containers" type="b"><default>true</default><summary>Mostrar contêineres na barra</summary></key>
+    <key name="show-agents" type="b"><default>true</default><summary>Mostrar sessões de agentes de IA na barra</summary></key>
     <key name="cog-color" enum="org.gnome.shell.extensions.process-watcher.CogColor">
-      <default>'light'</default><summary>Cor da engrenagem (renderizada com o Sculta)</summary>
+      <default>'auto'</default><summary>Cor da engrenagem (renderizada com o Sculta)</summary>
+      <description>"auto" escolhe a cor mais próxima da cor de destaque do sistema.</description>
     </key>
+    <!-- Aparência e painel -->
+    <key name="theme" enum="org.gnome.shell.extensions.process-watcher.Theme">
+      <default>'auto'</default><summary>Tema do painel</summary>
+      <description>"auto" acompanha o modo claro ou escuro do sistema.</description>
+    </key>
+    <key name="use-accent" type="b"><default>true</default>
+      <summary>Usar a cor de destaque do sistema nos anéis, no gráfico e nos botões</summary></key>
+    <key name="cards-order" type="as"><default>['system', 'procs', 'agents', 'ports', 'containers']</default>
+      <summary>Ordem dos cards no painel</summary></key>
+    <key name="cards-hidden" type="as"><default>[]</default><summary>Cards escondidos no painel</summary></key>
+    <key name="procs-count" type="i"><range min="3" max="20"/><default>5</default>
+      <summary>Quantos processos mostrar</summary></key>
+    <key name="procs-sort" enum="org.gnome.shell.extensions.process-watcher.ProcSort">
+      <default>'cpu'</default><summary>Ordenar processos por CPU ou memória</summary></key>
     <!-- Atualização -->
     <key name="interval-sys" type="i"><range min="1" max="10"/><default>2</default>
       <summary>Intervalo de CPU, RAM e processos (s)</summary></key>
@@ -21,6 +47,8 @@
       <summary>Intervalo das portas (s)</summary></key>
     <key name="interval-docker" type="i"><range min="2" max="60"/><default>5</default>
       <summary>Intervalo do Docker (s)</summary></key>
+    <key name="interval-agents" type="i"><range min="5" max="120"/><default>10</default>
+      <summary>Intervalo dos agentes de IA (s)</summary></key>
     <key name="history-minutes" type="i"><range min="1" max="15"/><default>3</default>
       <summary>Minutos de histórico no gráfico</summary></key>
     <!-- Alertas -->

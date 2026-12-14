@@ -65,8 +65,8 @@ export class DaemonClient {
     }
 
     /** Envia a configuração (e reenvia sozinho se o coletor reiniciar). */
-    configure(intervals) {
-        this._config = {cmd: 'config', intervals};
+    configure(intervals, extra = {}) {
+        this._config = {cmd: 'config', intervals, ...extra};
         this.send(this._config);
     }
 

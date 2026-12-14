@@ -5,7 +5,48 @@ import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
-const COG_COLORS = [['light', 'Claro'], ['blue', 'Azul'], ['green', 'Verde'], ['orange', 'Laranja']];
+const COG_COLORS = [['auto', 'Automática'], ['light', 'Clara'], ['blue', 'Azul'], ['green', 'Verde'], ['orange', 'Laranja']];
+const THEMES = [['auto', 'Do sistema'], ['light', 'Claro'], ['dark', 'Escuro']];
+const CARDS = [
+    ['system', 'Sistema', 'Anéis de CPU, memória e temperatura, e o gráfico'],
+    ['procs', 'Processos', 'Os que mais usam CPU ou memória, com busca'],
+    ['agents', 'Agentes de IA', 'Uso do Claude Code e do Codex, sessões rodando e Orca'],
+    ['ports', 'Portas abertas', null],
+    ['containers', 'Contêineres', 'Docker'],
+];
+
+/** Linha de lista ligada a uma chave de texto (enum) do GSettings. */
+function comboRow(settings, key, title, subtitle, options) {
+    const row = new Adw.ComboRow({title, subtitle, model: Gtk.StringList.new(options.map(([, label]) => label))});
+    const sync = () => {
+        row.selected = Math.max(0, options.findIndex(([nick]) => nick === settings.get_string(key)));
+    };
+    sync();
+    row.connect('notify::selected', () => {
+        if (options[row.selected][0] !== settings.get_string(key))
+            settings.set_string(key, options[row.selected][0]);
+    });
+    settings.connect(`changed::${key}`, sync);
+    return row;
+}
+
+/** Interruptor "mostrar card" ligado à lista cards-hidden. */
+function cardRow(settings, id, title, subtitle) {
+    const row = new Adw.SwitchRow({title, subtitle: subtitle ?? ''});
+    const sync = () => {
+        row.active = !settings.get_strv('cards-hidden').includes(id);
+    };
+    sync();
+    row.connect('notify::active', () => {
+        const hidden = settings.get_strv('cards-hidden').filter(h => h !== id);
+        if (!row.active)
+            hidden.push(id);
+        if (hidden.join() !== settings.get_strv('cards-hidden').join())
+            settings.set_strv('cards-hidden', hidden);
+    });
+    settings.connect('changed::cards-hidden', sync);
+    return row;
+}
 
 function switchRow(settings, key, title, subtitle = '') {
     const row = new Adw.SwitchRow({title, subtitle});
@@ -34,34 +75,33 @@ function group(page, title, description, rows) {
 export default class ProcessWatcherPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
-        window.set_default_size(560, 720);
+        window.set_default_size(580, 760);
 
         // ---------------------------------------------------------- geral
         const general = new Adw.PreferencesPage({title: 'Geral', icon_name: 'preferences-system-symbolic'});
 
-        const color = new Adw.ComboRow({
-            title: 'Cor da engrenagem',
-            subtitle: 'Modelo 3D renderizado com o Sculta',
-            model: Gtk.StringList.new(COG_COLORS.map(([, label]) => label)),
-        });
-        const syncColor = () => {
-            const idx = COG_COLORS.findIndex(([nick]) => nick === settings.get_string('cog-color'));
-            color.selected = Math.max(0, idx);
-        };
-        syncColor();
-        color.connect('notify::selected', () => settings.set_string('cog-color', COG_COLORS[color.selected][0]));
-        settings.connect('changed::cog-color', syncColor);
-
         group(general, 'Barra superior', null, [
             switchRow(settings, 'show-cpu', 'Mostrar CPU'),
             switchRow(settings, 'show-ram', 'Mostrar memória'),
-            switchRow(settings, 'show-containers', 'Mostrar contêineres rodando'),
-            color,
+            switchRow(settings, 'show-containers', 'Mostrar contêineres rodando', 'Aparece como CTR'),
+            switchRow(settings, 'show-agents', 'Mostrar sessões de IA rodando', 'Aparece como IA'),
+            comboRow(settings, 'cog-color', 'Cor da engrenagem', 'Modelo 3D renderizado com o Sculta', COG_COLORS),
+        ]);
+        group(general, 'Aparência', 'Dica: o botão de lápis no painel mostra tudo isso ao vivo.', [
+            comboRow(settings, 'theme', 'Tema do painel', 'Do sistema acompanha o modo claro ou escuro', THEMES),
+            switchRow(settings, 'use-accent', 'Usar a cor de destaque',
+                'Anéis, gráfico e botões na cor de destaque do sistema'),
+        ]);
+        group(general, 'Painel', 'A ordem dos cards muda no modo de edição (lápis no painel).', [
+            ...CARDS.map(([id, title, sub]) => cardRow(settings, id, title, sub)),
+            spinRow(settings, 'procs-count', 'Processos na lista', '', 3, 20),
+            comboRow(settings, 'procs-sort', 'Ordenar processos por', '', [['cpu', 'CPU'], ['mem', 'Memória']]),
         ]);
         group(general, 'Atualização', 'Intervalos maiores gastam menos CPU.', [
             spinRow(settings, 'interval-sys', 'CPU, memória e processos', 'segundos', 1, 10),
             spinRow(settings, 'interval-ports', 'Portas abertas', 'segundos', 2, 60),
             spinRow(settings, 'interval-docker', 'Docker', 'segundos', 2, 60),
+            spinRow(settings, 'interval-agents', 'Agentes de IA', 'segundos', 5, 120),
             spinRow(settings, 'history-minutes', 'Histórico no gráfico', 'minutos', 1, 15),
         ]);
         group(general, 'Ações rápidas', 'Botões para encerrar processos e controlar contêineres.', [

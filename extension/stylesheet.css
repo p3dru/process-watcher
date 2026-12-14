@@ -11,7 +11,7 @@
   background-position: center;
 }
 .pw-bar-item { spacing: 3px; margin-left: 5px; }
-.pw-bar-cap { font-size: 7.5pt; font-weight: bold; color: rgba(255, 255, 255, 0.55); }
+.pw-bar-cap { font-size: 7.5pt; font-weight: bold; } /* opacidade no código: vale na barra clara ou escura */
 .pw-bar-val { font-weight: bold; font-feature-settings: "tnum"; min-width: 22px; }
 
 /* ---------- caixa do menu ---------- */
@@ -83,6 +83,7 @@
   background-color: rgba(255, 255, 255, 0.07);
 }
 .pw-badge.pub { color: #f6d32d; background-color: rgba(246, 211, 45, 0.12); }
+.pw-badge.on { color: #33d17a; background-color: rgba(51, 209, 122, 0.12); }
 
 /* botões de ação */
 .pw-actions { spacing: 2px; }
@@ -97,3 +98,86 @@
 .pw-action-placeholder { width: 20px; }
 
 .pw-footer { font-size: 7.5pt; color: #7d7d86; padding-top: 2px; }
+
+.pw-action.active { background-color: rgba(255, 255, 255, 0.12); color: #f2f2f4; }
+
+/* ---------- cards: ferramentas, busca e seções ---------- */
+.pw-cards { spacing: 8px; }
+.pw-card-tools, .pw-card-edit { spacing: 3px; margin-left: 6px; }
+.pw-search-row { padding-bottom: 6px; }
+.pw-search {
+  font-size: 9.5pt;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: #f2f2f4;
+  background-color: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  caret-color: #f2f2f4;
+  selected-color: #ffffff;
+}
+.pw-search StIcon { color: #9b9ba3; padding-right: 6px; }
+.pw-search:focus { border-color: rgba(53, 132, 228, 0.7); }
+.pw-section-row { padding-top: 4px; }
+.pw-section { font-size: 8.5pt; font-weight: bold; color: #c0c0c6; }
+.pw-indent { width: 8px; }
+
+/* botões de texto (ordenação, modo de edição) */
+.pw-chip {
+  font-size: 8.5pt;
+  padding: 2px 9px;
+  border-radius: 99px;
+  color: #c0c0c6;
+  background-color: rgba(255, 255, 255, 0.07);
+}
+.pw-chip:hover { background-color: rgba(255, 255, 255, 0.13); color: #f2f2f4; }
+.pw-chip:focus { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); }
+.pw-chip.active { font-weight: bold; }
+.pw-chip-small { font-size: 7.5pt; padding: 1px 7px; }
+
+/* modo de edição */
+.pw-edit { spacing: 6px; border-color: rgba(255, 255, 255, 0.14); }
+.pw-edit-row { spacing: 5px; min-height: 24px; }
+.pw-edit-label { font-size: 9pt; color: #9b9ba3; }
+.pw-edit-foot { padding-top: 4px; }
+
+/* ---------- tema claro (escolhido nas preferências ou seguindo o sistema) ---------- */
+.popup-menu-content.pw-menu.pw-light {
+  background-color: #fafafb;
+  border: 1px solid rgba(0, 0, 0, 0.10);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.pw-menu-boxpointer.pw-light {
+  -arrow-background-color: #fafafb;
+  -arrow-border-color: rgba(0, 0, 0, 0.10);
+}
+.pw-light .pw-root { color: #1d1d20; }
+.pw-light .pw-sub, .pw-light .pw-card-count, .pw-light .pw-legend,
+.pw-light .pw-muted, .pw-light .pw-edit-label { color: #66666e; }
+.pw-light .pw-sub-muted, .pw-light .pw-footer { color: #85858d; }
+.pw-light .pw-section { color: #3d3d43; }
+.pw-light .pw-card { background-color: rgba(0, 0, 0, 0.035); border-color: rgba(0, 0, 0, 0.06); }
+.pw-light .pw-edit { border-color: rgba(0, 0, 0, 0.16); }
+.pw-light .pw-meter { background-color: rgba(0, 0, 0, 0.08); }
+.pw-light .pw-meter-fill { background-color: #26a269; }
+.pw-light .pw-meter-fill.warn { background-color: #cd9309; }
+.pw-light .pw-meter-fill.crit { background-color: #e01b24; }
+.pw-light .pw-dot { background-color: #b5b5bb; }
+.pw-light .pw-dot.on { background-color: #26a269; }
+.pw-light .pw-dot.warn { background-color: #cd9309; }
+.pw-light .pw-dot.off { background-color: #e01b24; }
+.pw-light .pw-badge { color: #5e5e66; background-color: rgba(0, 0, 0, 0.06); }
+.pw-light .pw-badge.pub { color: #9c6e03; background-color: rgba(205, 147, 9, 0.14); }
+.pw-light .pw-badge.on { color: #1e7f4f; background-color: rgba(38, 162, 105, 0.13); }
+.pw-light .pw-action { color: #66666e; }
+.pw-light .pw-action:hover, .pw-light .pw-action.active { background-color: rgba(0, 0, 0, 0.08); color: #1d1d20; }
+.pw-light .pw-action:active { background-color: rgba(0, 0, 0, 0.13); }
+.pw-light .pw-chip { color: #3d3d43; background-color: rgba(0, 0, 0, 0.06); }
+.pw-light .pw-chip:hover { background-color: rgba(0, 0, 0, 0.11); color: #1d1d20; }
+.pw-light .pw-chip:focus { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3); }
+.pw-light .pw-search {
+  color: #1d1d20;
+  background-color: #ffffff;
+  border-color: rgba(0, 0, 0, 0.12);
+  caret-color: #1d1d20;
+}
+.pw-light .pw-search StIcon { color: #66666e; }

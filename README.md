@@ -1,18 +1,29 @@
 # Process Watcher
 
-Extensão do GNOME Shell que mostra **CPU, memória, processos, portas abertas e contêineres Docker** na barra superior, com histórico, alertas e ações rápidas.
+Extensão do GNOME Shell que mostra **CPU, memória, processos, portas abertas, contêineres Docker e agentes de IA** (Claude Code, Codex, Orca) na barra superior, com histórico, alertas, ações rápidas e um painel que você monta do seu jeito.
 
 ![Barra superior](docs/barra.png)
 
 <p>
-  <img src="docs/painel.png" width="420" alt="Painel">
-  <img src="docs/preferencias.png" width="380" alt="Preferências">
+  <img src="docs/painel.png" width="400" alt="Painel no tema escuro">
+  <img src="docs/tema-claro.png" width="400" alt="Painel no tema claro, com o card de agentes de IA">
 </p>
 
-- **Barra:** engrenagem 3D, CPU, RAM e contêineres rodando (CTR). A engrenagem gira mais rápido quando a CPU sobe.
-- **Painel:** anéis de CPU, memória e temperatura (ou carga, sem sensor), gráfico dos últimos minutos, processos, portas (pública ou local) e contêineres.
+- **Barra:** engrenagem 3D, CPU, RAM, contêineres Docker rodando (**CTR**) e sessões de agentes de IA rodando (**IA**). A engrenagem gira mais rápido quando a CPU sobe.
+- **Painel:** anéis de CPU, memória e temperatura (ou carga, sem sensor), gráfico dos últimos minutos, processos, agentes de IA, portas (pública ou local) e contêineres.
+- **Tema do sistema:** segue o modo claro ou escuro e a cor de destaque do GNOME (ou do Yaru, no Ubuntu).
+- **Processos:** ordene por CPU ou memória, busque por nome ou PID e encerre com o **X** (Shift+clique ou o botão **Forçar** do diálogo mandam SIGKILL).
+- **Agentes de IA:** janela de 5 horas e uso do dia do Claude Code, limites do Codex, sessões rodando e agentes do [Orca](https://orca.dev) com estado e última resposta.
+- **Personalizar (lápis no painel):** escolha o que vai na barra, o tema, a engrenagem e quantos processos mostrar, e reordene ou esconda cada card vendo o resultado na hora.
 - **Ações rápidas:** encerrar processo, iniciar, parar e reiniciar contêiner, e copiar porta. Todas pedem confirmação, que você pode desligar.
 - **Alertas:** CPU ou RAM alta por um tempo, porta pública nova e contêiner que parou sozinho.
+
+<p>
+  <img src="docs/personalizar.png" width="400" alt="Modo de edição">
+  <img src="docs/busca.png" width="400" alt="Busca de processos">
+</p>
+
+A documentação completa (cada tela, cada opção, de onde vem cada número e os limites) está em [docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md).
 
 <img src="docs/confirmacao.png" width="420" alt="Confirmação"> <img src="docs/alerta.png" width="420" alt="Alerta">
 
@@ -41,7 +52,7 @@ Ele confere o sistema, instala o `python3-psutil` se faltar (pedindo sua senha),
 
 **3. Saia da sessão e entre de novo**
 
-O GNOME só carrega extensões novas no login. Ao voltar, a engrenagem com CPU, RAM e CTR aparece no canto direito da barra.
+O GNOME só carrega extensões novas no login. Ao voltar, a engrenagem com CPU, RAM, CTR e IA aparece no canto direito da barra.
 
 > **Docker:** para ver e controlar contêineres, seu usuário precisa estar no grupo `docker`:
 > `sudo usermod -aG docker $USER` e saia e entre na sessão. O instalador avisa se faltar.
@@ -110,12 +121,14 @@ GNOME Shell                                processo separado
 - **Ações:**
   - Encerrar processo só vale para processos do seu usuário, e o coletor confere se o nome ainda bate com o PID antes de agir.
   - Contêiner só aceita `start`, `stop` e `restart`.
+- **Agentes de IA:** tudo é leitura local, sem rede e sem chave de API. Os logs do Claude Code e do Codex são lidos de forma incremental, e o `orca` só é chamado se estiver instalado. A leitura roda numa thread à parte e só fica ligada se o card ou o item IA da barra estiverem visíveis.
 
 | Comando (stdin) | Efeito |
 |---|---|
-| `{"cmd":"config","intervals":{"sys":2,"ports":5,"docker":5}}` | muda os intervalos |
+| `{"cmd":"config","intervals":{"sys":2,"ports":5,"docker":5,"agents":10},"agents":true}` | muda os intervalos e liga a leitura de agentes |
 | `{"cmd":"docker","req":1,"action":"restart","id":"…"}` | ação no contêiner |
-| `{"cmd":"kill","req":2,"pid":123,"name":"python3"}` | SIGTERM, conferindo o nome |
+| `{"cmd":"kill","req":2,"pid":123,"name":"python3"}` | SIGTERM, conferindo o nome (`"force":true` para SIGKILL) |
+| `{"cmd":"procs","query":"firefox"}` | inclui na lista os processos com esse nome ou PID |
 
 ### Consumo
 
@@ -150,6 +163,8 @@ O `make smoke` precisa de `gnome-shell`, `gnome-shell-extension-prefs` e `librsv
 - uma ação confirmada pelo diálogo;
 - o alerta de contêiner que caiu, e que uma parada manual não gera alerta;
 - os botões de ação visíveis;
+- o card de agentes de IA (com logs falsos do Claude Code e do Codex e um Orca falso);
+- o modo de edição, esconder e reordenar cards, o tema claro e a busca de processos;
 - a ausência de erros de JS;
 - o encerramento do coletor ao desativar.
 
@@ -167,8 +182,8 @@ Logs: `journalctl -f -o cat /usr/bin/gnome-shell | grep -i process-watcher`
 extension/            o que vai para o GNOME (pasta da extensão)
   extension.js        indicador, painel e ações
   prefs.js            preferências (libadwaita)
-  lib/                anéis, gráfico, alertas, notificações, cliente do coletor
-  collector/          coletor em Python (psutil + API do Docker)
+  lib/                anéis, gráfico, tema, card de agentes, alertas, notificações, cliente do coletor
+  collector/          coletor em Python (psutil, API do Docker, logs de agentes de IA, Orca)
   schemas/            configurações (GSettings)
   assets/cog/         engrenagens renderizadas com o Sculta
 art/                  modelo 3D e scripts do Sculta

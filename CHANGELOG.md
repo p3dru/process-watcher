@@ -2,6 +2,23 @@
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 
+## [0.3.0] - 2026-12-14
+
+### Adicionado
+- **Tema do sistema:** o painel acompanha o modo claro ou escuro do GNOME (ou fica fixo em claro ou escuro) e usa a cor de destaque do sistema nos anéis, no gráfico e nos botões. Lê `accent-color` no GNOME 47+ e o nome do tema Yaru no Ubuntu 24.04.
+- **Engrenagem automática:** a cor da engrenagem segue a cor de destaque (nova opção padrão).
+- **Card "Agentes de IA":** janela de 5 horas, uso de hoje e dos últimos 7 dias do Claude Code (lido dos logs locais); limites de 5 horas e da semana do Codex; sessões de agentes rodando (claude, codex, gemini, cursor-agent, aider, opencode, goose, amp); agentes abertos no Orca (`orca agent list --json`), com estado e última resposta.
+- **IA na barra:** número de sessões de agentes rodando.
+- **Processos:** até 20 na lista (padrão 5), ordenar por CPU ou memória, busca por nome ou PID (procura em todos os processos, não só nos mais pesados) e **Forçar** (SIGKILL) no diálogo ou com Shift+clique no X.
+- **Modo de edição** (lápis no painel): liga e desliga itens da barra, escolhe tema, cor de destaque, engrenagem e quantidade de processos, e reordena ou esconde cada card, vendo o resultado na hora.
+- Painel com rolagem quando não cabe na tela.
+- Coletor: comando `procs` (busca) e `force` no `kill`; leitura de agentes numa thread à parte para não atrasar CPU e memória.
+- Documentação completa em `docs/DOCUMENTACAO.md`.
+
+### Mudado
+- O SIGTERM agora espera até 3 s e avisa se o processo ignorou o pedido.
+- O rótulo das legendas da barra usa opacidade em vez de branco fixo, para funcionar em barra clara.
+
 ## [0.2.0] - 2026-12-14
 
 Primeira versão como repositório.

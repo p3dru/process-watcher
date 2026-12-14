@@ -1,0 +1,321 @@
+# Process Watcher · documentação completa
+
+Versão 0.3.0. Extensão do GNOME Shell (45 a 50) que mostra o estado da máquina na barra superior e num painel que abre ao clicar nela.
+
+Este documento cobre o que cada parte mostra, de onde vem cada número, cada opção, como as peças conversam e o que ainda não é possível. Para instalar, veja o [README](../README.md).
+
+---
+
+## 1. Visão geral
+
+| Onde | O que mostra |
+|---|---|
+| **Barra superior** | engrenagem 3D, CPU, RAM, CTR (contêineres rodando) e IA (sessões de agentes rodando) |
+| **Painel** (clique na barra) | cards: Sistema, Processos, Agentes de IA, Portas abertas, Contêineres |
+| **Modo de edição** (lápis no painel) | liga e desliga itens da barra, tema, engrenagem, quantidade de processos, ordem e visibilidade dos cards |
+| **Preferências** (engrenagem no painel) | tudo do modo de edição e mais: intervalos, alertas, ações |
+| **Notificações** | CPU ou RAM alta por um tempo, porta pública nova, contêiner que parou sozinho, ação que falhou |
+
+![Painel](painel.png)
+
+---
+
+## 2. Barra superior
+
+![Barra](barra.png)
+
+| Item | Significado | De onde vem |
+|---|---|---|
+| Engrenagem | gira a cada leitura; 1 a 3 quadros por vez, mais rápido com a CPU alta | 8 quadros PNG renderizados com o Sculta (`art/`) |
+| **CPU** | uso total de CPU, em % | `psutil.cpu_percent()` |
+| **RAM** | memória usada, em % | `psutil.virtual_memory().percent` |
+| **CTR** | número de **contêineres Docker rodando** | API do Docker pelo socket `/var/run/docker.sock`. Mostra `–` sem Docker ou sem permissão |
+| **IA** | número de **sessões de agentes de IA rodando** (processos `claude`, `codex`, etc. do seu usuário, uma por pasta) | lista de processos. Mostra `–` se o card de agentes e o item IA estiverem desligados |
+| ⚠ | o coletor não conseguiu subir | quase sempre falta o `python3-psutil` |
+
+Cada item pode ser ligado ou desligado no modo de edição ou nas preferências.
+
+---
+
+## 3. Painel
+
+O painel tem um cabeçalho fixo (ícone, "Sistema", tempo ligado, número de processos e carga, e os botões de lápis e de preferências) e, embaixo, os cards. Se não couberem na tela, os cards rolam.
+
+### 3.1 Sistema
+
+- **Anéis:** CPU, memória e temperatura. Sem sensor de temperatura (`coretemp`, `k10temp`, `zenpower`, `acpitz`, `thinkpad`), o terceiro anel vira **Carga** (load average de 1 minuto dividido pelo número de núcleos).
+- Cores dos anéis: normal até 64%, amarelo de 65% a 84%, vermelho a partir de 85%. Com "Usar a cor de destaque" ligado, o normal é a cor de destaque do sistema.
+- **Gráfico:** CPU e RAM dos últimos minutos (1 a 15, padrão 3).
+
+### 3.2 Processos
+
+![Busca](busca.png)
+
+| Parte | Como funciona |
+|---|---|
+| Botões **CPU** / **RAM** | ordenam a lista. Com RAM, a barrinha mostra a fatia da memória total |
+| Lupa | abre a busca. Busca por parte do nome ou pelo PID exato, em **todos** os processos (o coletor inclui os que batem, até 50). Esc limpa |
+| Quantidade | 3 a 20 (padrão 5), no modo de edição ou nas preferências |
+| **X** | encerra o processo. Só aparece nos processos do seu usuário |
+
+**Encerrar um processo:**
+
+1. Clique no **X**. Com a confirmação ligada, aparece um diálogo com **Cancelar**, **Forçar** e **Encerrar**.
+2. **Encerrar** manda SIGTERM, o pedido educado para o programa fechar. O coletor espera até 3 segundos. Se o processo continuar vivo, chega uma notificação dizendo para usar Forçar.
+3. **Forçar** manda SIGKILL: o processo morre na hora, sem salvar nada.
+4. **Shift+clique** no X vai direto para o Forçar (com confirmação, se ela estiver ligada).
+
+Proteções: só processos do seu usuário; o coletor confere se o nome ainda bate com o PID (evita acertar um PID reaproveitado); o próprio coletor e o GNOME Shell que o iniciou não podem ser encerrados por aqui.
+
+### 3.3 Agentes de IA
+
+![Tema claro com o card de agentes](tema-claro.png)
+
+Tudo vem de arquivos e comandos locais. Nada vai para a internet e nenhuma chave de API é usada.
+
+#### Claude Code
+
+| Linha | Significado |
+|---|---|
+| **Janela de 5 h** | tokens (entrada + saída) usados na janela atual e quando ela renova |
+| hoje · 7 dias · respostas | tokens de hoje (desde meia-noite, hora local), dos últimos 7 dias e respostas de hoje |
+| modelos | os modelos mais usados hoje |
+
+- **Fonte:** `~/.claude/projects/<projeto>/<sessão>.jsonl` (também `$CLAUDE_CONFIG_DIR` e `~/.config/claude`). Cada resposta do Claude grava ali o uso de tokens.
+- **Janela de 5 horas:** calculada como o Claude faz: começa na hora cheia da primeira mensagem depois de um intervalo e dura 5 horas.
+- **Cache:** tokens de cache (leitura e criação) ficam fora da soma principal, porque são muito maiores e custam bem menos.
+- **Leitura incremental:** só o que foi acrescentado desde a última leitura; arquivos sem mudança há mais de 7 dias são ignorados.
+- **Limite:** o Claude Code não grava **quanto do limite do plano** você já usou, e não há API pública para isso. Por isso o card mostra o **uso** da janela, não "faltam X%".
+
+#### Codex
+
+| Linha | Significado |
+|---|---|
+| **Janela de 5 h** e **Semana** | percentual usado de cada limite do plano e quando renova |
+| hoje · 7 dias | tokens usados |
+
+- **Fonte:** `~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl` (ou `$CODEX_HOME`). Os eventos `token_count` trazem os tokens e, quando o plano tem limite, `rate_limits` com o percentual de cada janela.
+- O percentual é o da **última resposta** do Codex. Se a janela já renovou desde então, a linha some até a próxima resposta.
+
+#### Rodando agora
+
+Processos do seu usuário com nome `claude`, `codex`, `gemini`, `cursor-agent`, `aider`, `opencode`, `goose` ou `amp`, um por pasta de trabalho, com CPU e há quanto tempo estão abertos. O ponto fica verde quando o agente está usando CPU (trabalhando).
+
+#### Orca
+
+[Orca](https://orca.dev) é o ambiente para rodar vários agentes em paralelo, cada um no seu worktree. O coletor chama `orca agent list --json` (só se o comando `orca` existir) e mostra:
+
+| Estado | Ponto | Significado |
+|---|---|---|
+| trabalhando | verde | o agente está no meio de um turno |
+| esperando você | amarelo | pediu uma resposta ou aprovação |
+| bloqueado | vermelho | travou em algo |
+| concluído | cinza | terminou o último turno |
+
+Cada linha mostra o título (ou o worktree), o agente e o worktree, e embaixo a última resposta (menos nos concluídos). Mostra até 6 agentes, os que estão trabalhando primeiro. Com o Orca fechado, aparece "Orca fechado.".
+
+Limites: só agentes desta máquina (o Orca lista outros hosts à parte); um agente de terminal só aparece depois de se reportar ao Orca pela primeira vez.
+
+### 3.4 Portas abertas
+
+Portas TCP em escuta e UDP sem destino. **Pública** (amarelo) escuta em todos os endereços e pode ser acessada de fora; **local** só em 127.0.0.1 ou ::1. O botão copia `localhost:PORTA` (local) ou o número (pública). Mostra até 6 portas.
+
+### 3.5 Contêineres
+
+Até 10 contêineres, rodando primeiro, com CPU e memória (amostradas a cada 2× o intervalo do Docker, no mínimo 10 s). Botões: reiniciar e parar (rodando) ou iniciar (parado). Uma parada feita por você não gera alerta de "contêiner parou".
+
+---
+
+## 4. Tema do sistema
+
+| Opção | Efeito |
+|---|---|
+| **Tema: Do sistema** (padrão) | painel escuro quando o GNOME está em modo escuro (`color-scheme = prefer-dark` ou tema GTK terminado em `-dark`), claro nos outros casos. Muda na hora, sem reiniciar |
+| **Claro** / **Escuro** | fixa o tema do painel |
+| **Cor de destaque** (ligado por padrão) | anéis, linha de CPU do gráfico e botões marcados usam a cor de destaque |
+| **Engrenagem: Automática** (padrão) | escolhe entre as 4 engrenagens (clara, azul, verde, laranja) a mais próxima da cor de destaque |
+
+De onde vem a cor de destaque:
+
+1. GNOME 47 ou mais novo: chave `org.gnome.desktop.interface accent-color` (azul, verde-azulado, verde, amarelo, laranja, vermelho, rosa, roxo, ardósia).
+2. Ubuntu 24.04 (GNOME 46): o nome do tema Yaru (`Yaru-blue`, `Yaru-sage-dark`, …; `Yaru` sozinho é o laranja).
+3. Sem nenhum dos dois: azul do GNOME.
+
+A barra superior em si é desenhada pelo GNOME; os rótulos CPU/RAM/CTR/IA usam opacidade para funcionar em barra clara ou escura.
+
+![Modo de edição](personalizar.png)
+
+---
+
+## 5. Personalizar (modo de edição)
+
+Clique no **lápis** no canto do painel. O painel continua mostrando os dados reais e ganha:
+
+| Controle | Efeito |
+|---|---|
+| **Barra:** CPU, RAM, CTR, IA | liga e desliga cada item da barra |
+| **Tema:** Do sistema, Claro, Escuro · Cor de destaque | como na seção 4 |
+| **Engrenagem:** Automática, Clara, Azul, Verde, Laranja | cor da engrenagem |
+| **Processos:** − N + | quantos processos mostrar (3 a 20) |
+| **↑ ↓** em cada card | muda a ordem |
+| **olho** em cada card | esconde ou mostra. Escondido, o card fica apagado no modo de edição e some fora dele |
+| **Mais opções** | abre as preferências |
+| **Concluir** | sai do modo de edição (fechar o painel também sai) |
+
+Tudo é salvo na hora (GSettings) e vale para as próximas sessões. Esconder o card de agentes **e** o item IA desliga a leitura de agentes no coletor.
+
+---
+
+## 6. Preferências
+
+![Preferências](preferencias.png)
+
+**Geral**
+
+| Grupo | Opções |
+|---|---|
+| Barra superior | mostrar CPU, memória, contêineres (CTR), sessões de IA (IA); cor da engrenagem |
+| Aparência | tema do painel; usar a cor de destaque |
+| Painel | mostrar cada card; processos na lista; ordenar processos por |
+| Atualização | intervalos de CPU/memória/processos (1–10 s), portas (2–60 s), Docker (2–60 s), agentes de IA (5–120 s); histórico do gráfico (1–15 min) |
+| Ações rápidas | mostrar ações; pedir confirmação |
+
+**Alertas:** ligar alertas; limites de CPU e memória (%); tempo acima do limite; porta pública nova; contêiner que parou; intervalo mínimo entre alertas iguais.
+
+Todas as chaves (para `gsettings` ou `dconf`) estão em `extension/schemas/org.gnome.shell.extensions.process-watcher.gschema.xml`. Exemplo:
+
+```bash
+gsettings --schemadir ~/.local/share/gnome-shell/extensions/process-watcher@p3dru.github.io/schemas \
+  set org.gnome.shell.extensions.process-watcher procs-count 10
+```
+
+| Chave | Tipo | Padrão |
+|---|---|---|
+| `show-cpu`, `show-ram`, `show-containers`, `show-agents` | booleano | `true` |
+| `cog-color` | `auto`, `light`, `blue`, `green`, `orange` | `auto` |
+| `theme` | `auto`, `dark`, `light` | `auto` |
+| `use-accent` | booleano | `true` |
+| `cards-order` | lista | `['system', 'procs', 'agents', 'ports', 'containers']` |
+| `cards-hidden` | lista | `[]` |
+| `procs-count` | 3 a 20 | 5 |
+| `procs-sort` | `cpu`, `mem` | `cpu` |
+| `interval-sys`, `interval-ports`, `interval-docker`, `interval-agents` | segundos | 2, 5, 5, 10 |
+| `history-minutes` | 1 a 15 | 3 |
+| `alerts-enabled`, `alert-new-port`, `alert-container-down` | booleano | `true` |
+| `alert-cpu`, `alert-ram` | % | 90 |
+| `alert-sustain` | segundos | 20 |
+| `alert-cooldown` | segundos | 300 |
+| `actions-enabled`, `confirm-actions` | booleano | `true` |
+
+---
+
+## 7. Arquitetura
+
+```
+GNOME Shell (extension.js)                     processo separado (collector/daemon.py)
+┌────────────────────────────────┐  stdin JSON  ┌──────────────────────────────────────┐
+│ barra + painel + modo de edição│ ───────────▶ │ thread principal: CPU, RAM, processos│
+│ lib/theme.js   tema e destaque │              │   portas, Docker (socket)            │
+│ lib/agents-view.js card de IA  │ ◀─────────── │ thread "agentes": logs do Claude e   │
+│ lib/daemon.js  E/S assíncrona  │  stdout JSON │   do Codex, processos, `orca`        │
+└────────────────────────────────┘              └──────────────────────────────────────┘
+```
+
+- **Nada bloqueia o GNOME Shell.** A coleta roda fora dele; a extensão só lê linhas JSON sem bloquear e redesenha o painel apenas quando ele está aberto.
+- **Cada fonte tem seu intervalo.** CPU/processos a cada 2 s, portas e Docker a cada 5 s, estatísticas dos contêineres a cada 10 s, agentes a cada 10 s.
+- **Agentes numa thread à parte.** Ler logs grandes ou esperar o `orca` (até 4 s) não atrasa a leitura de CPU. Só roda se o card ou o item IA estiverem visíveis.
+- **O coletor não fica órfão.** Se a extensão for desativada ou o Shell cair, o stdin fecha e o coletor sai. Se o coletor morrer, a extensão o reinicia em 5 s.
+
+### Protocolo
+
+| Saída (stdout) | |
+|---|---|
+| `{"type":"snapshot","sys":{…},"procs":[…],"ports":[…],"docker":{…},"docker_usage":{…},"agents":{…},"self":{…}}` | a cada leitura |
+| `{"type":"result","req":N,"ok":true,"message":"ok"}` | resposta de uma ação |
+
+| Entrada (stdin) | |
+|---|---|
+| `{"cmd":"config","intervals":{"sys":2,"ports":5,"docker":5,"dstats":10,"agents":10},"agents":true}` | intervalos e leitura de agentes |
+| `{"cmd":"procs","query":"firefox"}` | busca de processos |
+| `{"cmd":"kill","req":N,"pid":123,"name":"python3","force":false}` | encerrar (SIGTERM ou SIGKILL) |
+| `{"cmd":"docker","req":N,"action":"start|stop|restart","id":"…"}` | ação em contêiner |
+
+`agents` no snapshot:
+
+```json
+{
+  "claude": {"today": 0, "today_cache": 0, "week": 0, "msgs_today": 0, "models": [],
+             "block": {"start": 0, "end": 0, "tokens": 0, "msgs": 0}},
+  "codex": {"today": 0, "week": 0,
+            "limits": {"plan": "plus", "primary": {"used": 42.0, "minutes": 300, "resets_at": 0},
+                       "secondary": {"used": 13.0, "minutes": 10080, "resets_at": 0}}},
+  "sessions": [{"pid": 1, "name": "claude", "agent": "Claude Code", "cwd": "/home/…", "started": 0, "cpu": 0.0, "mem": 0}],
+  "orca": {"status": "ok", "total": 3, "working": 1,
+           "agents": [{"id": "…", "agent": "claude", "kind": "chat", "state": "working", "workspace": "…",
+                       "repo": "…", "title": "…", "last": "…", "updated": 0}]}
+}
+```
+
+Cada parte vale `null` quando a ferramenta não está instalada ou não tem dados.
+
+### Arquivos
+
+| Arquivo | Papel |
+|---|---|
+| `extension/extension.js` | indicador, painel, modo de edição e ações |
+| `extension/prefs.js` | preferências (libadwaita) |
+| `extension/lib/theme.js` | lê claro/escuro e cor de destaque do sistema |
+| `extension/lib/agents-view.js` | desenha o card de agentes |
+| `extension/lib/ui.js` | rótulos, botões, chips, barrinhas |
+| `extension/lib/format.js` | cores (paleta clara e escura) e formatação |
+| `extension/lib/ring.js`, `sparkline.js` | anéis e gráfico (Cairo) |
+| `extension/lib/daemon.js` | cliente do coletor |
+| `extension/lib/alerts.js`, `notify.js`, `confirm.js` | alertas, notificações, diálogo |
+| `extension/collector/collector.py` | sistema, processos, portas, Docker, thread de coleta |
+| `extension/collector/agents.py` | Claude Code, Codex, sessões e Orca |
+| `extension/collector/daemon.py` | protocolo stdin/stdout |
+
+---
+
+## 8. Consumo
+
+O coletor gasta cerca de 0,4% de um núcleo e 20 MB (medido no GNOME 46). A leitura de agentes acrescenta pouco depois da primeira passada: a primeira lê os logs dos últimos 7 dias inteiros, as seguintes só o que mudou. Com muitos logs de Claude Code, a primeira leitura pode levar alguns segundos, sem travar nada.
+
+Para gastar menos: aumente os intervalos, ou esconda o card de agentes e o item IA.
+
+---
+
+## 9. Segurança e privacidade
+
+- Nenhum dado sai da máquina. O coletor não acessa a rede (o Docker é um socket local; o Orca é um comando local).
+- Os logs de IA são só lidos, nunca alterados. A última resposta de um agente do Orca aparece no painel: lembre disso ao compartilhar a tela.
+- Ações (encerrar processo, contêineres) só acontecem quando você clica, pedem confirmação por padrão e são limitadas ao seu usuário.
+
+---
+
+## 10. Testes
+
+| Comando | O que confere |
+|---|---|
+| `make test` | pytest do coletor: sistema, processos (busca, SIGTERM ignorado, SIGKILL), portas, Docker simulado, protocolo, agentes (logs falsos do Claude e do Codex, Orca falso, sessões) |
+| `make lint` | ESLint e Ruff |
+| `make test-install` | instalar, reinstalar e remover numa sessão isolada |
+| `make smoke` | GNOME Shell sem tela: barra, painel, ação com confirmação, alerta, preferências, card de agentes, modo de edição, esconder e reordenar cards, tema claro, busca e encerramento do coletor. Salva 9 capturas em `smoke-output/` |
+
+---
+
+## 11. Perguntas e limites conhecidos
+
+**O que é CTR?** Contêineres Docker rodando. **IA** é o número de sessões de agentes de IA rodando.
+
+**Por que o card do Claude não mostra "faltam X%"?** O Claude Code não grava o percentual do limite do plano nos logs, e a única forma de obter isso é uma API interna e não documentada. O card mostra o uso real da janela de 5 horas e do dia, que é o que dá para medir com segurança.
+
+**E o custo em dólares?** Não é mostrado: os preços mudam e, nos planos por assinatura, o custo não depende dos tokens.
+
+**Funciona com o Claude Desktop ou o Claude.ai?** Não: só o Claude Code grava esses logs na máquina.
+
+**O Orca está aberto mas aparece "Orca fechado".** O comando `orca` precisa estar no PATH do GNOME Shell (normalmente `/usr/local/bin` ou `~/.local/bin`). Teste com `orca agent list --json` no terminal.
+
+**Mudei o tema e o painel não mudou.** Feche e abra o painel. Se continuar, confira `gsettings get org.gnome.desktop.interface color-scheme`.
+
+**Ideias para depois:** disco e rede nos anéis, GPU (uso e VRAM), encerrar o processo dono de uma porta, logs de contêiner, mandar mensagem para um agente do Orca direto do painel (`orca agent send`), ordem dos cards também nas preferências.

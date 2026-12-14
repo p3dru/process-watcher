@@ -98,7 +98,50 @@ export default class Harness extends Extension {
             [42, () => indicator()?.menu.close()],
             [43, () => spawn(['gnome-extensions', 'prefs', UUID])],
             [52, () => shot('06-preferencias')],
-            [53, () => log('done')],
+            [53, () => spawn(['pkill', '-f', 'gnome-shell-extension-prefs|org.gnome.Shell.Extensions'])],
+            // agentes de IA (logs falsos do Claude Code e do Codex, Orca falso)
+            [55, () => {
+                const a = indicator()?._snap?.agents;
+                log(`agents claude-block=${a?.claude?.block?.tokens} codex-5h=${a?.codex?.limits?.primary?.used} ` +
+                    `orca=${a?.orca?.status}/${a?.orca?.total} sessions=${a?.sessions?.length}`);
+                log(`bar-ai ${indicator()?._barItems.ai.val.text}`);
+            }],
+            // modo de edição
+            [56, () => {
+                indicator()?.menu.open();
+                indicator()?._setEditing(true);
+            }],
+            [59, () => {
+                log(`edit-bar ${indicator()?._editBar.visible}`);
+                shot('07-personalizar');
+            }],
+            // esconde as portas e sobe os agentes pelo modo de edição; depois tema claro
+            [60, () => {
+                const ind = indicator();
+                ind._toggleCard('ports');
+                ind._moveCard('agents', -1);
+                ind._setEditing(false);
+                ind._settings.set_string('theme', 'light');
+            }],
+            [63, () => {
+                const ind = indicator();
+                log(`layout ports-visible=${ind._cards.ports.actor.visible} order=${ind._order().join(',')}`);
+                log(`light ${ind.menu.box.has_style_class_name('pw-light')}`);
+                shot('08-tema-claro');
+            }],
+            // busca de processo
+            [64, () => {
+                const ind = indicator();
+                ind._settings.set_strv('cards-order', ['procs', 'system', 'agents', 'ports', 'containers']);
+                ind._settings.set_string('procs-sort', 'mem');
+                ind._toggleSearch();
+                ind._search.text = 'python';
+            }],
+            [68, () => {
+                log(`search ${indicator()?._procsCount.text}`);
+                shot('09-busca');
+            }],
+            [69, () => log('done')],
         ];
         this._ids = steps.map(([t, fn]) => GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, t, () => {
             try {

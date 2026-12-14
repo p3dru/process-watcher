@@ -10,7 +10,9 @@ Protocolo (JSON, uma mensagem por linha):
   entrada (stdin)
     {"cmd": "config", "intervals": {"sys": 2, "ports": 5, "docker": 5}}
     {"cmd": "docker", "req": N, "action": "start|stop|restart", "id": "..."}
-    {"cmd": "kill",   "req": N, "pid": 123, "name": "python3"}
+    {"cmd": "kill",   "req": N, "pid": 123, "name": "python3", "force": false}
+    {"cmd": "config", ..., "agents": true}         liga/desliga a leitura de agentes de IA
+    {"cmd": "procs", "query": "firefox"}           inclui na lista os processos com esse nome
 
 Quando o stdin fecha (a extensão foi desativada ou o GNOME Shell caiu),
 o processo termina sozinho.
@@ -43,6 +45,12 @@ def handle(cmd: dict, collector: Collector) -> None:
     req = cmd.get("req")
     if kind == "config":
         collector.set_intervals(cmd.get("intervals") or {})
+        if "agents" in cmd:
+            collector.set_agents(cmd["agents"])
+        return
+    if kind == "procs":
+        collector.proc_query = str(cmd.get("query") or "")[:64]
+        collector.refresh("sys")
         return
     if kind == "docker":
         ok, msg = collector.docker.action(str(cmd.get("action")), str(cmd.get("id")))
@@ -53,7 +61,7 @@ def handle(cmd: dict, collector: Collector) -> None:
         except (TypeError, ValueError):
             ok, msg = False, "pid inválido"
         else:
-            ok, msg = kill_process(pid, str(cmd.get("name")))
+            ok, msg = kill_process(pid, str(cmd.get("name")), bool(cmd.get("force")))
         collector.refresh("sys", "ports")
     else:
         ok, msg = False, f"comando desconhecido: {kind}"

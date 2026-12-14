@@ -1,6 +1,6 @@
 {
   "name": "process-watcher",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Extensão do GNOME Shell: processos, portas e contêineres Docker na barra superior",
   "license": "GPL-3.0-or-later",

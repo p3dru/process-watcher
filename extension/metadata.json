@@ -1,10 +1,10 @@
 {
   "uuid": "process-watcher@p3dru.github.io",
   "name": "Process Watcher",
-  "description": "CPU, RAM, processos, portas abertas e contêineres Docker na barra superior, com histórico, alertas e ações rápidas. Ícones 3D gerados com o Sculta.",
+  "description": "CPU, RAM, processos, portas abertas, contêineres Docker e agentes de IA (Claude Code, Codex, Orca) na barra superior, com histórico, alertas, ações rápidas e painel personalizável. Ícones 3D gerados com o Sculta.",
   "shell-version": ["45", "46", "47", "48", "49", "50"],
   "settings-schema": "org.gnome.shell.extensions.process-watcher",
   "url": "https://github.com/p3dru/process-watcher",
-  "version": 1,
-  "version-name": "0.2.0"
+  "version": 2,
+  "version-name": "0.3.0"
 }

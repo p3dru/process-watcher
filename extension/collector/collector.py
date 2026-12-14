@@ -18,10 +18,11 @@ import threading
 import time
 
 import psutil
+from agents import AgentsProbe
 
 DEFAULT_SOCK = "/var/run/docker.sock"
-DEFAULT_INTERVALS = {"sys": 2.0, "ports": 5.0, "docker": 5.0, "dstats": 10.0}
-TOP_PROCS = 6
+DEFAULT_INTERVALS = {"sys": 2.0, "ports": 5.0, "docker": 5.0, "dstats": 10.0, "agents": 10.0}
+TOP_PROCS = 30  # os 30 que mais usam CPU e os 30 que mais usam memória
 MAX_CONTAINERS = 10
 DOCKER_ACTIONS = ("start", "stop", "restart")
 
@@ -181,8 +182,11 @@ def read_system() -> dict:
     }
 
 
-def read_procs(limit: int = TOP_PROCS) -> list[dict]:
+def read_procs(limit: int = TOP_PROCS, query: str = "") -> list[dict]:
+    """Os processos que mais usam CPU e memória. Com query, também todos
+    cujo nome contém o texto (ou cujo PID é o número buscado), até 50."""
     uid = os.getuid()
+    query = query.strip().lower()
     out = []
     for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_info", "uids"]):
         info = p.info
@@ -197,13 +201,22 @@ def read_procs(limit: int = TOP_PROCS) -> list[dict]:
                 "own": bool(uids) and uids.real == uid,
             }
         )
-    out.sort(key=lambda x: (x["cpu"], x["mem"]), reverse=True)
-    return out[:limit]
+    by_cpu = sorted(out, key=lambda x: (x["cpu"], x["mem"]), reverse=True)[:limit]
+    by_mem = sorted(out, key=lambda x: x["mem"], reverse=True)[:limit]
+    found = []
+    if query:
+        found = [p for p in out if query in p["name"].lower() or str(p["pid"]) == query][:50]
+    result, pids = [], set()
+    for p in by_cpu + by_mem + found:
+        if p["pid"] not in pids:
+            pids.add(p["pid"])
+            result.append(p)
+    return result
 
 
-def kill_process(pid: int, name: str) -> tuple[bool, str]:
-    """Envia SIGTERM a um processo do próprio usuário, conferindo o nome
-    (protege contra o PID ter sido reaproveitado por outro processo)."""
+def kill_process(pid: int, name: str, force: bool = False) -> tuple[bool, str]:
+    """Envia SIGTERM (ou SIGKILL, com force) a um processo do próprio usuário,
+    conferindo o nome (protege contra o PID ter sido reaproveitado)."""
     if pid == os.getpid() or pid == os.getppid():
         return False, "não posso encerrar o próprio monitor"
     try:
@@ -212,12 +225,30 @@ def kill_process(pid: int, name: str) -> tuple[bool, str]:
             return False, "o processo mudou desde a última leitura"
         if p.uids().real != os.getuid():
             return False, "processo de outro usuário"
+        if force:
+            p.kill()
+            return True, "ok"
         p.terminate()
-        return True, "ok"
+        if _wait_gone(p, 3.0):
+            return True, "ok"
+        return False, "o processo ignorou o pedido e continua rodando: use Forçar (ou Shift+clique no X)"
     except psutil.NoSuchProcess:
         return False, "o processo já terminou"
     except psutil.AccessDenied:
         return False, "sem permissão"
+
+
+def _wait_gone(p: psutil.Process, timeout: float) -> bool:
+    """Espera o processo sair. Um zumbi (já terminou, falta o pai recolher) conta como saído."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        try:
+            if p.status() == psutil.STATUS_ZOMBIE:
+                return True
+        except psutil.NoSuchProcess:
+            return True
+        time.sleep(0.1)
+    return False
 
 
 _name_cache: dict[int, str] = {}
@@ -283,6 +314,10 @@ class Collector(threading.Thread):
         self.wake = threading.Event()
         self.lock = threading.Lock()
         self.docker = DockerProbe()
+        self.agents = AgentsProbe()
+        self.agents_on = False
+        self.proc_query = ""
+        self._agents_busy = threading.Lock()
         self.me = psutil.Process()
         self.me.cpu_percent(None)
         psutil.cpu_percent(None)
@@ -294,6 +329,26 @@ class Collector(threading.Thread):
             if k in DEFAULT_INTERVALS:
                 self.intervals[k] = max(0.5, float(v))
         self.intervals["dstats"] = max(self.intervals["dstats"], self.intervals["docker"])
+
+    def set_agents(self, on: bool) -> None:
+        self.agents_on = bool(on)
+        if not self.agents_on:
+            with self.lock:
+                self.snap.pop("agents", None)
+        self.refresh("agents")
+
+    def _read_agents(self) -> None:
+        # Roda numa thread à parte: ler logs e chamar o `orca` pode levar segundos
+        # e não deve atrasar a leitura de CPU e memória.
+        if not self._agents_busy.acquire(blocking=False):
+            return
+        try:
+            data = self.agents.read()
+            with self.lock:
+                if self.agents_on:
+                    self.snap["agents"] = data
+        finally:
+            self._agents_busy.release()
 
     def refresh(self, *sources: str) -> None:
         """Força a leitura imediata das fontes pedidas (ex.: depois de uma ação)."""
@@ -308,7 +363,7 @@ class Collector(threading.Thread):
             with self.lock:
                 if now >= self.due["sys"]:
                     self.snap["sys"] = read_system()
-                    self.snap["procs"] = read_procs()
+                    self.snap["procs"] = read_procs(query=self.proc_query)
                     self.due["sys"] = now + self.intervals["sys"]
                     changed = True
                 if now >= self.due["ports"]:
@@ -318,6 +373,10 @@ class Collector(threading.Thread):
                     self.snap["docker"] = self.docker.containers()
                     self.due["docker"] = now + self.intervals["docker"]
                     changed = True
+                if now >= self.due["agents"]:
+                    self.due["agents"] = now + self.intervals["agents"]
+                    if self.agents_on:
+                        threading.Thread(target=self._read_agents, daemon=True, name="agentes").start()
                 if now >= self.due["dstats"] and self.snap["docker"].get("status") == "ok":
                     self.docker.stats(self.snap["docker"]["items"])
                     self.due["dstats"] = now + self.intervals["dstats"]

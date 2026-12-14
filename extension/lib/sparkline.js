@@ -42,7 +42,7 @@ export class Sparkline {
         const plotH = h - 2 * pad;
         // linhas de grade em 50% e 100%
         cr.setLineWidth(1);
-        cr.setSourceRGBA(1, 1, 1, 0.06);
+        cr.setSourceRGBA(...COLORS.grid);
         for (const f of [0, 0.5]) {
             const y = Math.round(pad + plotH * f) + 0.5;
             cr.moveTo(0, y);
