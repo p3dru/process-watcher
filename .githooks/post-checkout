@@ -1,0 +1,4 @@
+#!/bin/sh
+# $3 = 1 quando trocou de branch (0 quando só restaurou um arquivo)
+[ "$3" = "1" ] || exit 0
+exec "$(dirname "$0")/auto-install"

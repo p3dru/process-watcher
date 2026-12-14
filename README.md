@@ -59,6 +59,14 @@ O GNOME só carrega extensões novas no login. Ao voltar, a engrenagem com CPU, 
 
 **Para atualizar,** baixe a versão nova (`git pull`), rode `./install.sh` de novo e saia e entre na sessão.
 
+**Para não precisar rodar o instalador a cada mudança,** ligue uma vez a auto-instalação:
+
+```bash
+bash .githooks/setup
+```
+
+A partir daí, todo `git commit`, `git pull`, troca de branch ou rebase que mudar algo em `extension/` reinstala a extensão sozinho e mostra uma notificação. Se nada em `extension/` mudou, ele não faz nada. Ainda é preciso sair e entrar na sessão para o GNOME carregar o código novo: no Wayland não dá para recarregar uma extensão sem novo login. Para testar antes disso, use `make smoke`. Para desligar: `bash .githooks/setup --off`.
+
 ## Desinstalar
 
 Dentro da pasta do projeto, rode:

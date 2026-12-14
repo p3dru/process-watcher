@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Liga (ou desliga) a reinstalação automática da extensão.
+#
+#   bash .githooks/setup         liga: commit/pull/troca de branch/rebase reinstalam
+#   bash .githooks/setup --off   desliga
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+if [[ "${1:-}" == "--off" ]]; then
+  git config --unset core.hooksPath || true
+  echo "auto-instalação desligada"
+  exit 0
+fi
+
+chmod +x .githooks/*
+git config core.hooksPath .githooks
+echo "auto-instalação ligada. Para desligar: bash .githooks/setup --off"
+.githooks/auto-install
