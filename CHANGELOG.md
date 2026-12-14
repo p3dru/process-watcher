@@ -18,6 +18,9 @@ Primeira versão como repositório.
 - Coletor com protocolo de comandos pelo stdin (`config`, `docker`, `kill`).
 - Testes do coletor (pytest), lint (ESLint, Ruff), teste de fumaça num GNOME Shell sem tela, CI no GitHub Actions e pacote `.zip`.
 
+### Corrigido
+- Reinstalar depois de desinstalar deixava a extensão desligada: o GNOME guarda a extensão em `disabled-extensions` ao desativá-la, e essa lista tem prioridade. O `install.sh` agora limpa as duas listas.
+
 ### Mudado
 - Novo UUID: `process-watcher@p3dru.github.io` (antes `monitor@p3dru.dev`).
 

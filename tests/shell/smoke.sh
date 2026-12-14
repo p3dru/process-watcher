@@ -14,6 +14,13 @@ mkdir -p "$OUT"; rm -f "$OUT"/*.png "$LOG"
 
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
 export HOME="$WORK/home" XDG_RUNTIME_DIR="$WORK/run" PW_SMOKE_OUT="$OUT" PW_DOCKER_SOCK="$WORK/docker.sock"
+# Tudo isolado dentro do HOME temporário (a CI define XDG_CONFIG_HOME globalmente).
+export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" \
+       XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"
+# Configurações em arquivo, gravadas de forma síncrona: o GNOME Shell lê a lista
+# de extensões já pronta ao iniciar. Com o dconf, a gravação podia chegar depois
+# da inicialização, e o GNOME deixava a extensão parada em INITIALIZED.
+export GSETTINGS_BACKEND=keyfile
 mkdir -p "$HOME/.local/share/gnome-shell/extensions" && mkdir -m 700 -p "$XDG_RUNTIME_DIR"
 EXT="$HOME/.local/share/gnome-shell/extensions"
 cp -r "$ROOT/extension" "$EXT/$UUID"
@@ -42,6 +49,9 @@ dbus-run-session -- bash -c '
   gsettings set org.gnome.shell.extensions.process-watcher interval-docker 2
   gsettings set org.gnome.shell.extensions.process-watcher alert-cooldown 30
   unset GSETTINGS_SCHEMA_DIR
+  if ! grep -q "'"$UUID"'" "$XDG_CONFIG_HOME/glib-2.0/settings/keyfile"; then
+    echo "configuração não foi gravada antes de iniciar o GNOME Shell" >&2; exit 1
+  fi
   gnome-shell --headless --virtual-monitor 1280x900 --wayland --no-x11 >"'"$LOG"'" 2>&1 & GS=$!
   for i in $(seq 1 90); do grep -q "PW-SMOKE done" "'"$LOG"'" 2>/dev/null && break; sleep 1; done
   pgrep -fc "^/usr/bin/python3 .*/collector/daemon[.]py" > "'"$WORK"'/daemons-on"

@@ -16,20 +16,32 @@ ok()   { printf '\033[1;32m ✓ \033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m ! \033[0m %s\n' "$*"; }
 die()  { printf '\033[1;31m ✗ \033[0m %s\n' "$*" >&2; exit 1; }
 
-# Liga/desliga o UUID na lista de extensões ativas, sem mexer nas outras.
+# Ajusta as listas do GNOME sem mexer nas outras extensões:
+#   add    -> entra em enabled-extensions e sai de disabled-extensions
+#   remove -> sai das duas
+# (o GNOME põe a extensão em disabled-extensions quando ela é desativada, e essa
+#  lista tem prioridade: sem limpá-la, uma reinstalação ficaria desligada)
 enabled_list() {
   /usr/bin/python3 - "$1" "$UUID" <<'PY'
 import ast, subprocess, sys
 op, uuid = sys.argv[1:]
-raw = subprocess.run(["gsettings", "get", "org.gnome.shell", "enabled-extensions"],
-                     capture_output=True, text=True, check=True).stdout.strip()
-raw = raw.removeprefix("@as").strip()
-items = list(ast.literal_eval(raw)) if raw else []
-if op == "add" and uuid not in items:
-    items.append(uuid)
-elif op == "remove":
-    items = [x for x in items if x != uuid]
-subprocess.run(["gsettings", "set", "org.gnome.shell", "enabled-extensions", str(items)], check=True)
+
+def get(key):
+    raw = subprocess.run(["gsettings", "get", "org.gnome.shell", key],
+                         capture_output=True, text=True, check=True).stdout.strip()
+    raw = raw.removeprefix("@as").strip()
+    return list(ast.literal_eval(raw)) if raw else []
+
+def put(key, items):
+    subprocess.run(["gsettings", "set", "org.gnome.shell", key, str(items)], check=True)
+
+enabled, disabled = get("enabled-extensions"), get("disabled-extensions")
+if uuid in disabled:
+    put("disabled-extensions", [x for x in disabled if x != uuid])
+if op == "add" and uuid not in enabled:
+    put("enabled-extensions", enabled + [uuid])
+elif op == "remove" and uuid in enabled:
+    put("enabled-extensions", [x for x in enabled if x != uuid])
 PY
 }
 
