@@ -5,13 +5,16 @@ ZIP       := $(DIST)/$(UUID).shell-extension.zip
 INSTALL   := $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 PY        ?= /usr/bin/python3
 
-.PHONY: help test lint lint-py lint-js schemas pack install uninstall enable smoke art clean
+.PHONY: help test test-install lint lint-py lint-js schemas pack install uninstall enable smoke art clean
 
 help:            ## mostra os comandos
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/'
 
 test:            ## testes do coletor (pytest)
 	$(PY) -m pytest
+
+test-install:    ## testa o install.sh (instala, reinstala e remove) numa sessão isolada
+	tests/shell/install-test.sh
 
 lint: lint-py lint-js  ## ruff + eslint
 
@@ -36,20 +39,15 @@ pack: schemas    ## gera o .zip instalável (formato do extensions.gnome.org)
 	z.close()" $(EXT_DIR) $(ZIP)
 	@echo "pacote: $(ZIP)"
 
-install: pack    ## instala para o seu usuário
-	gnome-extensions install --force $(ZIP)
-	glib-compile-schemas $(INSTALL)/schemas
-	@echo
-	@echo "Instalada. No Wayland, saia da sessão e entre de novo; depois rode: make enable"
+install:         ## instala para o seu usuário (mesmo que ./install.sh)
+	./install.sh
 
 enable:          ## ativa a extensão (depois do novo login)
 	gnome-extensions enable $(UUID)
 	@gnome-extensions info $(UUID) | grep -iE "state|estado"
 
-uninstall:       ## desativa e remove
-	-gnome-extensions disable $(UUID)
-	rm -rf $(INSTALL)
-	-pkill -f "$(UUID)/collector/daemon.py"
+uninstall:       ## remove tudo (mesmo que ./install.sh --remove)
+	./install.sh --remove
 
 smoke:           ## roda a extensão num GNOME Shell sem tela e tira capturas
 	tests/shell/smoke.sh

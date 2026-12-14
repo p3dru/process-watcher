@@ -41,7 +41,7 @@ jobs:
       - run: python -m pytest
 
   smoke:
-    name: Teste de fumaça (GNOME Shell 46 headless)
+    name: Instalador e teste de fumaça (GNOME Shell 46)
     runs-on: ubuntu-24.04
     needs: [lint, test]
     steps:
@@ -52,6 +52,8 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends \
             gnome-shell gnome-shell-extension-prefs librsvg2-common \
             dbus dbus-x11 python3-psutil curl
+      - name: Instalador (instala, reinstala, remove)
+        run: tests/shell/install-test.sh
       - run: tests/shell/smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()

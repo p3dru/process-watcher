@@ -21,9 +21,13 @@ glib-compile-schemas "$EXT/$UUID/schemas"
 cp -r "$ROOT/tests/shell/harness@process-watcher.test" "$EXT/"
 
 # O GNOME Shell precisa do barramento de sistema (em CI ele já existe).
-if [[ ! -S /run/dbus/system_bus_socket ]]; then
-  sudo -n true 2>/dev/null && SUDO=sudo || SUDO=""
-  $SUDO mkdir -p /run/dbus && $SUDO dbus-daemon --system --fork
+# Confere se ele responde de fato: um socket sobrando de um daemon morto não serve.
+if ! gdbus call --system --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+     --method org.freedesktop.DBus.GetId >/dev/null 2>&1; then
+  [[ $EUID -eq 0 ]] && SUDO="" || SUDO="sudo -n"
+  $SUDO rm -f /run/dbus/system_bus_socket /run/dbus/pid
+  $SUDO mkdir -p /run/dbus && $SUDO dbus-daemon --system --fork \
+    || { echo "Sem barramento D-Bus de sistema e sem como iniciar um."; exit 1; }
 fi
 
 /usr/bin/python3 "$ROOT/tests/python/fake_docker.py" "$PW_DOCKER_SOCK" >/dev/null & FAKE=$!

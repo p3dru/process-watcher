@@ -20,29 +20,78 @@ Funciona no GNOME 45 a 50 (Ubuntu 24.04 em diante).
 
 ## Instalar
 
-```bash
-sudo apt install python3-psutil
-git clone https://github.com/p3dru/process-watcher && cd process-watcher
-make install
-```
+São 3 passos. Precisa do Ubuntu 24.04 ou mais novo (GNOME 45 a 50).
 
-Depois **saia da sessão e entre de novo**: no Wayland, o GNOME só enxerga extensões novas no login. Então:
+**1. Baixe o projeto**
 
 ```bash
-make enable
+git clone https://github.com/p3dru/process-watcher
+cd process-watcher
 ```
 
-Para remover: `make uninstall`.
+Sem git, use **Code → Download ZIP** nesta página, descompacte, abra um terminal dentro da pasta e, no passo 2, use `bash install.sh`.
 
-Também dá para baixar o `.zip` pronto na página de [releases](https://github.com/p3dru/process-watcher/releases) e instalar com `gnome-extensions install --force <arquivo>.zip`.
-
-### Docker
-
-O Docker é lido direto pela API no socket `/var/run/docker.sock`, sem chamar o comando `docker`. Seu usuário precisa estar no grupo `docker`:
+**2. Rode o instalador**
 
 ```bash
-sudo usermod -aG docker $USER   # e saia/entre de novo na sessão
+./install.sh
 ```
+
+Ele confere o sistema, instala o `python3-psutil` se faltar (pedindo sua senha), copia a extensão e a deixa marcada para ligar sozinha.
+
+**3. Saia da sessão e entre de novo**
+
+O GNOME só carrega extensões novas no login. Ao voltar, a engrenagem com CPU, RAM e CTR aparece no canto direito da barra.
+
+> **Docker:** para ver e controlar contêineres, seu usuário precisa estar no grupo `docker`:
+> `sudo usermod -aG docker $USER` e saia e entre na sessão. O instalador avisa se faltar.
+
+**Para atualizar,** baixe a versão nova (`git pull`), rode `./install.sh` de novo e saia e entre na sessão.
+
+## Desinstalar
+
+Dentro da pasta do projeto, rode:
+
+```bash
+./install.sh --remove
+```
+
+Isso remove a extensão, apaga as preferências dela, encerra o coletor e a tira da lista de extensões ativas, sem mexer nas outras. Se a engrenagem ainda aparecer na barra, saia e entre na sessão.
+
+<details>
+<summary>Apagou a pasta do projeto? Remova à mão</summary>
+
+```bash
+gnome-extensions disable process-watcher@p3dru.github.io
+rm -rf ~/.local/share/gnome-shell/extensions/process-watcher@p3dru.github.io
+pkill -f process-watcher@p3dru.github.io/collector/daemon.py
+```
+
+Depois confira se ela saiu da lista de extensões ativas:
+
+```bash
+gsettings get org.gnome.shell enabled-extensions
+```
+
+Se `process-watcher@p3dru.github.io` ainda aparecer, rode `gsettings set` com a mesma lista sem ele.
+</details>
+
+<details>
+<summary>Não funcionou? Diagnóstico rápido</summary>
+
+```bash
+gnome-extensions info process-watcher@p3dru.github.io | grep -iE "state|estado"
+pgrep -af collector/daemon.py
+journalctl -b 0 -o cat _COMM=gnome-shell | grep -i process-watcher | tail -20
+```
+
+| Estado | O que fazer |
+|---|---|
+| `ACTIVE` / `ATIVO`, e aparece uma linha com `daemon.py` | está funcionando |
+| `INITIALIZED`, ou "doesn't exist" | falta sair e entrar na sessão |
+| `ERROR` | o motivo está no `journalctl`: abra uma issue com essa saída |
+| ⚠ na barra | o coletor não sobe: `sudo apt install python3-psutil` |
+</details>
 
 ## Como funciona
 
@@ -90,6 +139,7 @@ O Sculta só roda na hora de gerar as imagens. Com a extensão em uso, ele não 
 npm ci            # ESLint
 make lint         # ESLint + Ruff
 make test         # pytest do coletor (usa um Docker simulado)
+make test-install # testa o install.sh numa sessão isolada
 make smoke        # sobe um GNOME Shell sem tela, testa e salva capturas em smoke-output/
 make pack         # gera dist/process-watcher@p3dru.github.io.shell-extension.zip
 ```

@@ -7,6 +7,9 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 Primeira versão como repositório.
 
 ### Adicionado
+- `install.sh`: instala com um comando e deixa a extensão ligada no próximo login. `./install.sh --remove` desfaz tudo (extensão, preferências, coletor e entrada na lista de extensões ativas, sem tocar nas outras).
+- Teste automático do instalador (`make test-install`), também na CI.
+- README com instalação em 3 passos, desinstalação e diagnóstico rápido.
 - **Preferências** (libadwaita): o que mostrar na barra, cor da engrenagem, intervalos de atualização, tamanho do histórico, alertas e ações.
 - **Ações rápidas** com confirmação: encerrar processo próprio (SIGTERM, conferindo o nome para não acertar um PID reaproveitado), iniciar, parar e reiniciar contêiner, e copiar porta.
 - **Histórico**: gráfico de CPU e RAM dos últimos minutos.
