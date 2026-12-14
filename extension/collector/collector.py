@@ -19,6 +19,7 @@ import time
 
 import psutil
 from agents import AgentsProbe
+from updates import UpdateWatcher
 
 DEFAULT_SOCK = "/var/run/docker.sock"
 DEFAULT_INTERVALS = {"sys": 2.0, "ports": 5.0, "docker": 5.0, "dstats": 10.0, "agents": 10.0}
@@ -316,6 +317,8 @@ class Collector(threading.Thread):
         self.docker = DockerProbe()
         self.agents = AgentsProbe()
         self.agents_on = False
+        ext_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.updates = UpdateWatcher(ext_dir, on_change=lambda: self.refresh("sys"))
         self.proc_query = ""
         self._agents_busy = threading.Lock()
         self.me = psutil.Process()
@@ -383,6 +386,11 @@ class Collector(threading.Thread):
                 if changed:
                     self.snap["docker_usage"] = dict(self.docker.usage)
                     self.snap["self"] = {"cpu": self.me.cpu_percent(None), "rss": self.me.memory_info().rss}
+                    upd = self.updates.snapshot()
+                    if upd:
+                        self.snap["update"] = upd
+                    else:
+                        self.snap.pop("update", None)
                     snap = dict(self.snap)
             if changed:
                 self.on_update(snap)

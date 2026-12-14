@@ -41,6 +41,8 @@ Cada item pode ser ligado ou desligado no modo de edição ou nas preferências.
 
 O painel tem um cabeçalho fixo (ícone, "Sistema", tempo ligado, número de processos e carga, e os botões de lápis e de preferências) e, embaixo, os cards. Se não couberem na tela, os cards rolam.
 
+Quando o GitHub tem uma versão nova, aparece um aviso logo abaixo do cabeçalho, com o botão **Atualizar** (veja a [seção 6.1](#61-atualizações-da-extensão)).
+
 ### 3.1 Sistema
 
 - **Anéis:** CPU, memória e temperatura. Sem sensor de temperatura (`coretemp`, `k10temp`, `zenpower`, `acpitz`, `thinkpad`), o terceiro anel vira **Carga** (load average de 1 minuto dividido pelo número de núcleos).
@@ -180,6 +182,8 @@ Tudo é salvo na hora (GSettings) e vale para as próximas sessões. Esconder o 
 | Atualização | intervalos de CPU/memória/processos (1–10 s), portas (2–60 s), Docker (2–60 s), agentes de IA (5–120 s); histórico do gráfico (1–15 min) |
 | Ações rápidas | mostrar ações; pedir confirmação |
 
+| Atualizações da extensão | avisar sobre versão nova; pasta do repositório; checar a cada N horas |
+
 **Alertas:** ligar alertas; limites de CPU e memória (%); tempo acima do limite; porta pública nova; contêiner que parou; intervalo mínimo entre alertas iguais.
 
 Todas as chaves (para `gsettings` ou `dconf`) estão em `extension/schemas/org.gnome.shell.extensions.process-watcher.gschema.xml`. Exemplo:
@@ -206,6 +210,26 @@ gsettings --schemadir ~/.local/share/gnome-shell/extensions/process-watcher@p3dr
 | `alert-sustain` | segundos | 20 |
 | `alert-cooldown` | segundos | 300 |
 | `actions-enabled`, `confirm-actions` | booleano | `true` |
+| `update-check` | booleano | `true` |
+| `update-repo` | caminho | vazio (a pasta de onde o `install.sh` rodou) |
+| `update-check-hours` | 1 a 168 | 6 |
+
+### 6.1 Atualizações da extensão
+
+![Aviso de versão nova](atualizacao.png)
+
+O coletor faz `git fetch` na pasta do repositório (a de onde você rodou o `install.sh`, gravada em `~/.local/share/gnome-shell/extensions/process-watcher@p3dru.github.io/.origem`) um minuto depois do login e, depois, a cada 6 horas. Se o branch que você acompanha no GitHub (normalmente `origin/main`) tem commits que a sua pasta não tem:
+
+1. aparece uma notificação "Process Watcher X.Y.Z disponível", uma vez por versão;
+2. o painel mostra o aviso com o número de commits e a mensagem do último;
+3. **Atualizar** pede confirmação, faz `git pull --ff-only` na pasta e reinstala a extensão (pelo `.githooks/auto-install`, ou pelo `install.sh` se ele não existir);
+4. o aviso muda para "Atualizado" e chega uma notificação pedindo para sair e entrar na sessão, que é o que carrega o código novo no Wayland.
+
+Por que `git` e não a API do GitHub: funciona com repositório privado, usa as mesmas credenciais do seu `git pull` e não tem limite de chamadas. O git roda sem pedir nada (sem senha, sem pergunta de chave SSH); se precisar de interação, ou se estiver sem rede, a checagem só falha em silêncio e tenta de novo na próxima vez.
+
+O botão não mexe em trabalho seu: se a sua pasta tem commits que não estão no GitHub, ou mudanças não salvas em arquivos que a atualização altera, ele recusa e diz o motivo. Commits locais à frente do GitHub não contam como atualização.
+
+Para desligar: Preferências → Atualizações da extensão, ou `update-check false`.
 
 ---
 
@@ -239,6 +263,11 @@ GNOME Shell (extension.js)                     processo separado (collector/daem
 | `{"cmd":"procs","query":"firefox"}` | busca de processos |
 | `{"cmd":"kill","req":N,"pid":123,"name":"python3","force":false}` | encerrar (SIGTERM ou SIGKILL) |
 | `{"cmd":"docker","req":N,"action":"start|stop|restart","id":"…"}` | ação em contêiner |
+| `{"cmd":"config",…,"updates":{"on":true,"repo":"","hours":6}}` | aviso de versão nova |
+| `{"cmd":"update-check"}` | checa agora |
+| `{"cmd":"update-apply","req":N}` | `git pull` + reinstala |
+
+`update` no snapshot (só com o aviso ligado e depois da primeira checagem): `{"status":"ok","available":true,"behind":2,"ahead":0,"branch":"origin/main","local":"abc1234","remote":"…","subject":"…","version":"0.4.0","repo":"…","checked":0}`, `{"status":"error","message":"…"}` ou `{"status":"installed"}`.
 
 `agents` no snapshot:
 
@@ -273,6 +302,7 @@ Cada parte vale `null` quando a ferramenta não está instalada ou não tem dado
 | `extension/lib/alerts.js`, `notify.js`, `confirm.js` | alertas, notificações, diálogo |
 | `extension/collector/collector.py` | sistema, processos, portas, Docker, thread de coleta |
 | `extension/collector/agents.py` | Claude Code, Codex, sessões e Orca |
+| `extension/collector/updates.py` | aviso de versão nova (`git fetch`) e atualização (`git pull` + instalação) |
 | `extension/collector/daemon.py` | protocolo stdin/stdout |
 
 ---
@@ -287,7 +317,7 @@ Para gastar menos: aumente os intervalos, ou esconda o card de agentes e o item 
 
 ## 9. Segurança e privacidade
 
-- Nenhum dado sai da máquina. O coletor não acessa a rede (o Docker é um socket local; o Orca é um comando local).
+- Nenhum dado sai da máquina. O único acesso à rede é o `git fetch` do aviso de versão nova, na pasta do repositório, com as suas credenciais do git (desligue em Preferências se preferir). O Docker é um socket local e o Orca é um comando local.
 - Os logs de IA são só lidos, nunca alterados. A última resposta de um agente do Orca aparece no painel: lembre disso ao compartilhar a tela.
 - Ações (encerrar processo, contêineres) só acontecem quando você clica, pedem confirmação por padrão e são limitadas ao seu usuário.
 

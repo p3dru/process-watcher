@@ -140,6 +140,18 @@
 .pw-edit-label { font-size: 9pt; color: #9b9ba3; }
 .pw-edit-foot { padding-top: 4px; }
 
+/* aviso de versão nova */
+.pw-update {
+  spacing: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background-color: rgba(53, 132, 228, 0.16);
+  border: 1px solid rgba(53, 132, 228, 0.35);
+}
+.pw-update-title { font-size: 9.5pt; font-weight: bold; }
+.pw-update-btn { font-weight: bold; color: #ffffff; background-color: rgba(53, 132, 228, 0.85); }
+.pw-update-btn:hover { color: #ffffff; background-color: rgba(53, 132, 228, 1); }
+
 /* ---------- tema claro (escolhido nas preferências ou seguindo o sistema) ---------- */
 .popup-menu-content.pw-menu.pw-light {
   background-color: #fafafb;
@@ -181,3 +193,6 @@
   caret-color: #1d1d20;
 }
 .pw-light .pw-search StIcon { color: #66666e; }
+.pw-light .pw-update { background-color: rgba(53, 132, 228, 0.10); border-color: rgba(53, 132, 228, 0.30); }
+.pw-light .pw-update-btn { color: #ffffff; background-color: rgba(53, 132, 228, 0.9); }
+.pw-light .pw-update-btn:hover { color: #ffffff; background-color: rgba(53, 132, 228, 1); }

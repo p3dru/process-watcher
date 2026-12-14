@@ -141,7 +141,29 @@ export default class Harness extends Extension {
                 log(`search ${indicator()?._procsCount.text}`);
                 shot('09-busca');
             }],
-            [69, () => log('done')],
+            // aviso de versão nova (o coletor checa aos 62 s) e o botão Atualizar
+            [70, () => {
+                const ind = indicator();
+                ind._search.text = '';
+                ind._toggleSearch();
+                ind._settings.reset('cards-order');
+                ind._settings.reset('cards-hidden');
+                ind._settings.set_string('procs-sort', 'cpu');
+                ind._settings.set_string('theme', 'auto');
+                const u = ind._snap?.update;
+                log(`update available=${u?.available} behind=${u?.behind} version=${u?.version} status=${u?.status}`);
+                const src = Main.messageTray.getSources().find(s => s.title === 'Process Watcher');
+                log(`notifications ${(src?.notifications ?? []).map(x => x.title).join(' | ')}`);
+                ind.menu.open();
+            }],
+            [73, () => shot('10-atualizacao')],
+            [74, () => indicator()._updateAction()],
+            [76, () => pressReturn()],
+            [82, () => {
+                log(`update-after ${indicator()?._snap?.update?.status}`);
+                indicator()?.menu.open();
+            }],
+            [84, () => log('done')],
         ];
         this._ids = steps.map(([t, fn]) => GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, t, () => {
             try {

@@ -80,6 +80,8 @@ install() {
   cp -r "$SRC"/. "$DEST"/
   find "$DEST" -name __pycache__ -prune -exec rm -rf {} +
   glib-compile-schemas "$DEST/schemas"
+  # de onde veio: o aviso de atualização usa esta pasta para o git fetch/pull
+  dirname "$SRC" >"$DEST/.origem"
   ok "$DEST"
 
   say "Ativando"

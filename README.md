@@ -17,6 +17,7 @@ Extensão do GNOME Shell que mostra **CPU, memória, processos, portas abertas, 
 - **Personalizar (lápis no painel):** escolha o que vai na barra, o tema, a engrenagem e quantos processos mostrar, e reordene ou esconda cada card vendo o resultado na hora.
 - **Ações rápidas:** encerrar processo, iniciar, parar e reiniciar contêiner, e copiar porta. Todas pedem confirmação, que você pode desligar.
 - **Alertas:** CPU ou RAM alta por um tempo, porta pública nova e contêiner que parou sozinho.
+- **Atualização pelo painel:** avisa quando o GitHub tem uma versão nova e o botão **Atualizar** faz o `git pull` e reinstala.
 
 <p>
   <img src="docs/personalizar.png" width="400" alt="Modo de edição">
@@ -57,7 +58,7 @@ O GNOME só carrega extensões novas no login. Ao voltar, a engrenagem com CPU, 
 > **Docker:** para ver e controlar contêineres, seu usuário precisa estar no grupo `docker`:
 > `sudo usermod -aG docker $USER` e saia e entre na sessão. O instalador avisa se faltar.
 
-**Para atualizar,** baixe a versão nova (`git pull`), rode `./install.sh` de novo e saia e entre na sessão.
+**Para atualizar,** clique em **Atualizar** quando o painel avisar que há versão nova: ele faz o `git pull` na pasta de onde você instalou e reinstala. Depois, saia e entre na sessão. À mão: `git pull`, `./install.sh` e novo login. Detalhes na [documentação](docs/DOCUMENTACAO.md#61-atualizações-da-extensão).
 
 **Para não precisar rodar o instalador a cada mudança,** ligue uma vez a auto-instalação:
 

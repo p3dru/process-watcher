@@ -79,10 +79,10 @@ export class DaemonClient {
     }
 
     /** Manda um comando e devolve uma Promise com {ok, message}. */
-    request(obj) {
+    request(obj, timeoutS = REQUEST_TIMEOUT_S) {
         const req = this._nextReq++;
         return new Promise(resolve => {
-            const timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, REQUEST_TIMEOUT_S, () => {
+            const timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, timeoutS, () => {
                 this._pending.delete(req);
                 resolve({ok: false, message: 'o coletor não respondeu a tempo'});
                 return GLib.SOURCE_REMOVE;

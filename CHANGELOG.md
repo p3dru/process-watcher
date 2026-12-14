@@ -2,6 +2,13 @@
 
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o projeto usa [versionamento semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Adicionado
+- **Aviso de versão nova:** o coletor faz `git fetch` na pasta de onde a extensão foi instalada (um minuto depois do login e a cada 6 horas) e avisa com notificação e um aviso no painel quando o GitHub tem commits novos. O botão **Atualizar** faz `git pull --ff-only` e reinstala. Funciona com repositório privado; pasta, intervalo e liga/desliga nas preferências.
+- **Auto-instalação para quem desenvolve:** `bash .githooks/setup` liga hooks do git que reinstalam a extensão a cada commit, pull, troca de branch ou rebase que mude `extension/`.
+- O `install.sh` grava de qual pasta a extensão foi instalada (`.origem`).
+
 ## [0.3.0] - 2026-12-14
 
 ### Adicionado

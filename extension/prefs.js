@@ -108,6 +108,22 @@ export default class ProcessWatcherPreferences extends ExtensionPreferences {
             switchRow(settings, 'actions-enabled', 'Mostrar ações'),
             switchRow(settings, 'confirm-actions', 'Pedir confirmação', 'Recomendado'),
         ]);
+        const repoRow = new Adw.EntryRow({
+            title: 'Pasta do repositório (vazio: a do install.sh)',
+            text: settings.get_string('update-repo'),
+            show_apply_button: true,
+        });
+        repoRow.connect('apply', () => settings.set_string('update-repo', repoRow.text.trim()));
+        const hoursRow = spinRow(settings, 'update-check-hours', 'Checar a cada', 'horas', 1, 168);
+        for (const r of [repoRow, hoursRow])
+            settings.bind('update-check', r, 'sensitive', Gio.SettingsBindFlags.GET);
+        group(general, 'Atualizações da extensão',
+            'Faz git fetch na pasta do repositório e avisa quando o GitHub tem commits novos. ' +
+            'O botão Atualizar no painel faz o git pull e reinstala.', [
+                switchRow(settings, 'update-check', 'Avisar sobre versão nova'),
+                repoRow,
+                hoursRow,
+            ]);
         window.add(general);
 
         // --------------------------------------------------------- alertas

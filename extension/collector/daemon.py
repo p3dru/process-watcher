@@ -13,6 +13,10 @@ Protocolo (JSON, uma mensagem por linha):
     {"cmd": "kill",   "req": N, "pid": 123, "name": "python3", "force": false}
     {"cmd": "config", ..., "agents": true}         liga/desliga a leitura de agentes de IA
     {"cmd": "procs", "query": "firefox"}           inclui na lista os processos com esse nome
+    {"cmd": "config", ..., "updates": {"on": true, "repo": "", "hours": 6}}
+                                                   aviso de versão nova (git fetch na pasta do repositório)
+    {"cmd": "update-check"}                        checa agora
+    {"cmd": "update-apply", "req": N}              git pull + reinstala
 
 Quando o stdin fecha (a extensão foi desativada ou o GNOME Shell caiu),
 o processo termina sozinho.
@@ -47,6 +51,13 @@ def handle(cmd: dict, collector: Collector) -> None:
         collector.set_intervals(cmd.get("intervals") or {})
         if "agents" in cmd:
             collector.set_agents(cmd["agents"])
+        upd = cmd.get("updates")
+        if isinstance(upd, dict):
+            collector.updates.configure(bool(upd.get("on")), str(upd.get("repo") or ""), upd.get("hours") or 6)
+        return
+    if kind == "update-check":
+        if collector.updates.on:
+            collector.updates.run_check()
         return
     if kind == "procs":
         collector.proc_query = str(cmd.get("query") or "")[:64]
@@ -55,6 +66,8 @@ def handle(cmd: dict, collector: Collector) -> None:
     if kind == "docker":
         ok, msg = collector.docker.action(str(cmd.get("action")), str(cmd.get("id")))
         collector.refresh("docker", "dstats", "ports")
+    elif kind == "update-apply":
+        ok, msg = collector.updates.run_apply()
     elif kind == "kill":
         try:
             pid = int(cmd.get("pid"))

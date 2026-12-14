@@ -123,7 +123,14 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
             docker: this._settings.get_int('interval-docker'),
             dstats: Math.max(10, this._settings.get_int('interval-docker') * 2),
             agents: this._settings.get_int('interval-agents'),
-        }, {agents: this._agentsWanted});
+        }, {
+            agents: this._agentsWanted,
+            updates: {
+                on: this._settings.get_boolean('update-check'),
+                repo: this._settings.get_string('update-repo'),
+                hours: this._settings.get_int('update-check-hours'),
+            },
+        });
         this._spark?.setCapacity(Math.round(this._settings.get_int('history-minutes') * 60 / sys));
     }
 
@@ -132,7 +139,10 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
             return; // o ThemeWatcher cuida
         if (key.startsWith('show-'))
             this._applyBarVisibility();
-        if (key.startsWith('interval-') || key === 'history-minutes' || key === 'show-agents' || key === 'cards-hidden')
+        if (key === 'update-notified')
+            return;
+        if (key.startsWith('interval-') || key.startsWith('update-') || key === 'history-minutes' ||
+            key === 'show-agents' || key === 'cards-hidden')
             this._applyIntervals();
         if (key.startsWith('cards-'))
             this._applyLayout();
@@ -199,6 +209,7 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
         head.add_child(this._editBtn);
         head.add_child(iconButton('emblem-system-symbolic', 'Preferências', () => this._openPrefs()));
         root.add_child(head);
+        root.add_child(this._buildUpdateBanner());
 
         // Tudo abaixo do cabeçalho rola quando não cabe na tela.
         const body = new St.BoxLayout({vertical: true, style_class: 'pw-cards'});
@@ -281,6 +292,70 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
         root.add_child(this._footer);
         this._loadCogFrames();
         return root;
+    }
+
+    // ------------------------------------------------------- atualização ---
+    _buildUpdateBanner() {
+        this._updBox = new St.BoxLayout({style_class: 'pw-update', visible: false});
+        const texts = new St.BoxLayout({vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+        this._updTitle = lbl('', 'pw-update-title');
+        this._updSub = lbl('', 'pw-sub', 300);
+        texts.add_child(this._updTitle);
+        texts.add_child(this._updSub);
+        this._updBox.add_child(texts);
+        this._updBtn = chip('Atualizar', () => this._updateAction(), 'Baixar e instalar a versão nova');
+        this._updBtn.add_style_class_name('pw-update-btn');
+        this._updBox.add_child(this._updBtn);
+        return this._updBox;
+    }
+
+    _renderUpdate(u) {
+        if (!this._updBox)
+            return;
+        if (u?.status === 'installed') {
+            this._updBox.visible = true;
+            this._updTitle.text = 'Atualizado';
+            this._updSub.text = 'Saia da sessão e entre de novo para carregar a versão nova.';
+            this._updBtn.visible = false;
+            return;
+        }
+        this._updBox.visible = Boolean(u?.available);
+        if (!u?.available)
+            return;
+        const n = u.behind === 1 ? '1 commit novo' : `${u.behind} commits novos`;
+        this._updTitle.text = u.version ? `Versão ${u.version} disponível` : 'Atualização disponível';
+        this._updSub.text = `${n} em ${u.branch}${u.subject ? `: ${u.subject}` : ''}`;
+        this._updBtn.visible = true;
+    }
+
+    _maybeNotifyUpdate(u) {
+        if (!u?.available || u.remote === this._settings.get_string('update-notified'))
+            return;
+        this._settings.set_string('update-notified', u.remote);
+        const n = u.behind === 1 ? '1 commit novo' : `${u.behind} commits novos`;
+        this._notifier.notify(u.version ? `Process Watcher ${u.version} disponível` : 'Atualização do Process Watcher',
+            `${n} no GitHub. Abra o painel e clique em Atualizar.`);
+    }
+
+    _updateAction() {
+        const u = this._snap?.update;
+        if (!u?.available)
+            return;
+        const n = u.behind === 1 ? '1 commit novo' : `${u.behind} commits novos`;
+        this._runAction({
+            title: 'Atualizar o Process Watcher?',
+            description: `Vou baixar ${n} de ${u.branch} (git pull) em ${u.repo} e reinstalar a extensão. ` +
+                'Para carregar a versão nova, saia da sessão e entre de novo.',
+            confirmLabel: 'Atualizar',
+            command: {cmd: 'update-apply'},
+            timeout: 240,
+            onDone: res => {
+                if (res.ok) {
+                    this._notifier.notify('Process Watcher atualizado',
+                        'Saia da sessão e entre de novo para carregar a versão nova.');
+                }
+            },
+        });
     }
 
     _fitHeight() {
@@ -487,7 +562,7 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
         return this._settings.get_boolean('actions-enabled');
     }
 
-    async _runAction({title, description, confirmLabel, command, extraLabel, extraCommand, beforeSend, onDone}) {
+    async _runAction({title, description, confirmLabel, command, extraLabel, extraCommand, beforeSend, onDone, timeout}) {
         this.menu.close();
         let cmd = command;
         if (this._settings.get_boolean('confirm-actions')) {
@@ -498,7 +573,7 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
                 cmd = extraCommand;
         }
         beforeSend?.();
-        const res = await this._daemon.request(cmd);
+        const res = await this._daemon.request(cmd, timeout);
         if (!res.ok)
             this._notifier.notify(`Não deu certo: ${title.replace(/\?$/, '')}`, res.message, {urgent: true});
         onDone?.(res);
@@ -568,6 +643,7 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
             ? String(d.items.filter(c => c.state === 'running').length) : '–';
         this._barItems.ai.val.text = snap.agents ? String(snap.agents.sessions?.length ?? 0) : '–';
         this._alerts.check(snap);
+        this._maybeNotifyUpdate(snap.update);
         if (this.menu.isOpen) {
             this._renderPanel();
             this._spark.redraw();
@@ -595,6 +671,7 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
         this._legendCpu.set_style(`background-color: ${cssColor(COLORS.cpu)};`);
         this._legendMem.set_style(`background-color: ${cssColor(COLORS.mem)};`);
 
+        this._renderUpdate(snap.update);
         this._renderProcs(snap, actions);
         this._renderPorts(snap, actions);
         this._renderContainers(snap, actions);

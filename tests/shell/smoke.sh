@@ -41,6 +41,20 @@ fi
 # Agentes de IA de mentira: logs do Claude Code e do Codex, um Orca e uma sessão "claude".
 /usr/bin/python3 "$ROOT/tests/shell/fake_agents.py" "$HOME" "$WORK"
 export PW_ORCA_BIN="$WORK/orca"
+# Atualização: um "GitHub" local (repositório bare) com um commit a mais que a
+# pasta de desenvolvimento. O install.sh dela só marca que rodou.
+export PW_UPDATE_FIRST_CHECK=62 GIT_CONFIG_GLOBAL=/dev/null
+g() { git -c user.name=smoke -c user.email=smoke@test -c init.defaultBranch=main "$@"; }
+g init -q --bare "$WORK/origin.git"
+g clone -q "$WORK/origin.git" "$WORK/dev" 2>/dev/null
+mkdir -p "$WORK/dev/extension"
+printf '#!/bin/bash\ntouch "%s/instalou"\n' "$WORK" >"$WORK/dev/install.sh"
+echo '{"version-name": "0.3.0"}' >"$WORK/dev/extension/metadata.json"
+g -C "$WORK/dev" add -A && g -C "$WORK/dev" commit -qm base && g -C "$WORK/dev" push -q origin HEAD:main
+g -C "$WORK/dev" branch -q -u origin/main
+g clone -q "$WORK/origin.git" "$WORK/pub" 2>/dev/null
+echo '{"version-name": "9.9.9"}' >"$WORK/pub/extension/metadata.json"
+g -C "$WORK/pub" commit -qam "Versão de teste" && g -C "$WORK/pub" push -q origin HEAD:main
 (cd "$HOME" && exec "$WORK/bin/claude" 300) & AGENT=$!
 trap 'kill $FAKE $AGENT 2>/dev/null; rm -rf "$WORK"' EXIT
 
@@ -52,12 +66,13 @@ dbus-run-session -- bash -c '
   export GSETTINGS_SCHEMA_DIR="'"$EXT/$UUID"'/schemas"
   gsettings set org.gnome.shell.extensions.process-watcher interval-docker 2
   gsettings set org.gnome.shell.extensions.process-watcher alert-cooldown 30
+  gsettings set org.gnome.shell.extensions.process-watcher update-repo "'"$WORK/dev"'"
   unset GSETTINGS_SCHEMA_DIR
   if ! grep -q "'"$UUID"'" "$XDG_CONFIG_HOME/glib-2.0/settings/keyfile"; then
     echo "configuração não foi gravada antes de iniciar o GNOME Shell" >&2; exit 1
   fi
   gnome-shell --headless --virtual-monitor 1280x900 --wayland --no-x11 >"'"$LOG"'" 2>&1 & GS=$!
-  for i in $(seq 1 110); do grep -q "PW-SMOKE done" "'"$LOG"'" 2>/dev/null && break; sleep 1; done
+  for i in $(seq 1 130); do grep -q "PW-SMOKE done" "'"$LOG"'" 2>/dev/null && break; sleep 1; done
   pgrep -fc "^/usr/bin/python3 .*/collector/daemon[.]py" > "'"$WORK"'/daemons-on"
   gsettings get org.gnome.shell enabled-extensions > "'"$WORK"'/enabled-list"
   gsettings set org.gnome.shell enabled-extensions "[\"harness@process-watcher.test\"]"
@@ -78,12 +93,16 @@ check "alerta de contêiner parado"    'grep -q "PW-SMOKE notifications .*Contê
 check "sem alerta para parada manual" '! grep -q "Contêiner parou: api-disasterscan" "$LOG"'
 check "sem erros de JS da extensão"   '! grep -E "JS ERROR|\[process-watcher\]|ext-error|had error" "$LOG" | grep -qiv "harness"'
 check "botões de ação visíveis"       'grep -qE "PW-SMOKE action-button-width ([1-9][0-9])" "$LOG"'
-check "capturas salvas"               '[[ $(ls "$OUT"/*.png 2>/dev/null | wc -l) -ge 9 ]]'
+check "capturas salvas"               '[[ $(ls "$OUT"/*.png 2>/dev/null | wc -l) -ge 10 ]]'
 check "agentes de IA lidos"            'grep -qE "PW-SMOKE agents claude-block=[1-9][0-9]* codex-5h=42 orca=ok/3 sessions=[1-9]" "$LOG"'
 check "modo de edição abriu"          'grep -q "PW-SMOKE edit-bar true" "$LOG"'
 check "card escondido e reordenado"   'grep -q "PW-SMOKE layout ports-visible=false order=system,agents,procs" "$LOG"'
 check "tema claro aplicado"           'grep -q "PW-SMOKE light true" "$LOG"'
 check "busca de processo"             'grep -qE "PW-SMOKE search [1-9][0-9]* encontrados" "$LOG"'
+check "aviso de versão nova"          'grep -q "PW-SMOKE update available=true behind=1 version=9.9.9" "$LOG"'
+check "notificação de versão nova"    'grep -q "PW-SMOKE notifications .*Process Watcher 9.9.9 disponível" "$LOG"'
+check "atualizar: pull + instalação"  '[[ -f "$WORK/instalou" ]] && grep -q "PW-SMOKE update-after installed" "$LOG"'
+check "pasta ficou na versão nova"    'grep -q 9.9.9 "$WORK/dev/extension/metadata.json"'
 check "coletor encerrou ao desativar" '[[ "$(cat $WORK/daemons-off 2>/dev/null)" == "0" ]]'
 if (( fail )); then
   # Na CI o log completo fica no artefato; aqui vai o essencial direto na saída.

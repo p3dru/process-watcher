@@ -63,6 +63,16 @@
     <key name="alert-container-down" type="b"><default>true</default><summary>Alertar contêiner que parou</summary></key>
     <key name="alert-cooldown" type="i"><range min="30" max="3600"/><default>300</default>
       <summary>Intervalo mínimo entre alertas iguais (s)</summary></key>
+    <!-- Atualizações da extensão -->
+    <key name="update-check" type="b"><default>true</default>
+      <summary>Avisar quando houver versão nova no GitHub</summary></key>
+    <key name="update-repo" type="s"><default>''</default>
+      <summary>Pasta do repositório git da extensão</summary>
+      <description>Vazio usa a pasta de onde o install.sh foi rodado.</description></key>
+    <key name="update-check-hours" type="i"><range min="1" max="168"/><default>6</default>
+      <summary>Intervalo entre as checagens (horas)</summary></key>
+    <key name="update-notified" type="s"><default>''</default>
+      <summary>Último commit já avisado (uso interno)</summary></key>
     <!-- Ações -->
     <key name="actions-enabled" type="b"><default>true</default><summary>Mostrar ações rápidas</summary></key>
     <key name="confirm-actions" type="b"><default>true</default><summary>Pedir confirmação antes das ações</summary></key>
