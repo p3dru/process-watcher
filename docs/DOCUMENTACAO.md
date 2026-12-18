@@ -73,19 +73,21 @@ Proteções: só processos do seu usuário; o coletor confere se o nome ainda ba
 
 ![Tema claro com o card de agentes](tema-claro.png)
 
-Tudo vem de arquivos e comandos locais. Nada vai para a internet e nenhuma chave de API é usada.
+Quase tudo vem de arquivos e comandos locais, sem chave de API. A exceção é o Antigravity: o `agy usage` pergunta a cota aos servidores do Google, com o login que o próprio agy já tem.
 
 #### Claude Code
 
 | Linha | Significado |
 |---|---|
-| **Janela de 5 h** | tokens (entrada + saída) usados na janela atual e quando ela renova |
-| hoje · 7 dias · respostas | tokens de hoje (desde meia-noite, hora local), dos últimos 7 dias e respostas de hoje |
+| **Janela de 5 h** | tokens usados na janela atual (cache incluído) e quando ela renova |
+| hoje · 7 dias · respostas | tokens de hoje (desde meia-noite, hora local), dos últimos 7 dias e respostas de hoje, cache incluído |
+| hoje: entrada/saída + cache | o total de hoje separado em entrada + saída e cache |
 | modelos | os modelos mais usados hoje |
 
 - **Fonte:** `~/.claude/projects/<projeto>/<sessão>.jsonl` (também `$CLAUDE_CONFIG_DIR` e `~/.config/claude`). Cada resposta do Claude grava ali o uso de tokens.
 - **Janela de 5 horas:** calculada como o Claude faz: começa na hora cheia da primeira mensagem depois de um intervalo e dura 5 horas.
-- **Cache:** tokens de cache (leitura e criação) ficam fora da soma principal, porque são muito maiores e custam bem menos.
+- **Cache:** os totais incluem os tokens de cache (leitura e criação), como o `/cost` do Claude Code e o `ccusage`. A linha de baixo mostra quanto disso é entrada + saída.
+- **Uma resposta, várias linhas:** o Claude Code grava uma linha por bloco da resposta (raciocínio, texto, ferramenta), com o mesmo id; as primeiras trazem a saída parcial do streaming. Cada resposta conta uma vez, com o maior valor visto. Mensagens `<synthetic>` (geradas pelo próprio Claude Code, sem API) ficam de fora.
 - **Leitura incremental:** só o que foi acrescentado desde a última leitura; arquivos sem mudança há mais de 7 dias são ignorados.
 - **Limite:** o Claude Code não grava **quanto do limite do plano** você já usou, e não há API pública para isso. Por isso o card mostra o **uso** da janela, não "faltam X%".
 
@@ -99,9 +101,20 @@ Tudo vem de arquivos e comandos locais. Nada vai para a internet e nenhuma chave
 - **Fonte:** `~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl` (ou `$CODEX_HOME`). Os eventos `token_count` trazem os tokens e, quando o plano tem limite, `rate_limits` com o percentual de cada janela.
 - O percentual é o da **última resposta** do Codex. Se a janela já renovou desde então, a linha some até a próxima resposta.
 
+#### Antigravity
+
+| Linha | Significado |
+|---|---|
+| nome do grupo | o grupo de modelos que divide a cota (por exemplo Gemini, ou Claude and GPT) |
+| **Janela de 5 h** e **Semana** | percentual usado de cada cota do grupo e quando renova |
+
+- **Fonte:** `agy usage --json` (agy 1.5.22 ou mais novo), só se o comando `agy` existir (ou `$PW_AGY_BIN`). O agy pergunta aos servidores do Google com o login dele; o widget não guarda nem lê esse login.
+- **Frequência:** a consulta leva uns segundos e vai à rede, então roda no máximo a cada 3 minutos. Se falhar (sem rede, login vencido), o card continua mostrando a última leitura boa, com a hora dela.
+- **Modelos:** os nomes dos grupos vêm do próprio Google. A tela de modelos do agy às vezes mostra nomes desatualizados; o `agy usage` é o que reflete a cota de verdade. Se aparecer "agy antigo", rode `agy update`.
+
 #### Rodando agora
 
-Processos do seu usuário com nome `claude`, `codex`, `gemini`, `cursor-agent`, `aider`, `opencode`, `goose` ou `amp`, um por pasta de trabalho, com CPU e há quanto tempo estão abertos. O ponto fica verde quando o agente está usando CPU (trabalhando).
+Processos do seu usuário com nome `claude`, `codex`, `agy`, `gemini`, `cursor-agent`, `aider`, `opencode`, `goose` ou `amp`, um por pasta de trabalho, com CPU e há quanto tempo estão abertos. O ponto fica verde quando o agente está usando CPU (trabalhando).
 
 #### Orca
 
@@ -118,11 +131,29 @@ Cada linha mostra o título (ou o worktree), o agente e o worktree, e embaixo a 
 
 Limites: só agentes desta máquina (o Orca lista outros hosts à parte); um agente de terminal só aparece depois de se reportar ao Orca pela primeira vez.
 
-### 3.4 Portas abertas
+### 3.4 Conversas ativas
+
+Conversas que mudaram nas **últimas 2 horas**, separadas em três abas: **Claude**, **Codex** e **Gemini** (Gemini CLI e Antigravity juntos). Cada aba mostra no rótulo quantas conversas tem, e o cabeçalho do card soma as abertas e o total.
+
+| Parte da linha | Significado |
+|---|---|
+| ponto | verde: mudou nos últimos 2 minutos (provavelmente respondendo); amarelo: programa aberto; cinza: parada |
+| título | o resumo que o agente grava, ou o primeiro pedido da conversa |
+| **aberta** / **fechada** | se o programa daquela IA está rodando na mesma pasta (no Antigravity, o estado `active` do agy) |
+| embaixo | origem (no Gemini), pasta, modelo e número de pedidos; depois o último pedido |
+
+Mostra até 8 conversas por aba, as abertas primeiro e depois as mais recentes.
+
+- **Claude Code:** `~/.claude/projects/<projeto>/<sessão>.jsonl`, lido de forma incremental. Subagentes (subpastas da sessão) não viram conversas à parte. Textos que o próprio Claude Code injeta (comandos `/`, contexto interno, resultados de ferramenta) não contam como pedido.
+- **Codex:** `~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl`; a pasta vem do `session_meta` e os pedidos dos eventos `user_message`.
+- **Gemini CLI:** `~/.gemini/tmp/<projeto>/chats/session-*.json`; a pasta vem do `.project_root` ao lado.
+- **Antigravity:** `~/.gemini/antigravity-cli/conversations/<id>.db`. O banco é protobuf sem schema público, então a hora vem do arquivo, e o título e o estado vêm de `agy conversations list` (no máximo uma vez por minuto). Sem o agy no PATH, as conversas aparecem sem título.
+
+### 3.5 Portas abertas
 
 Portas TCP em escuta e UDP sem destino. **Pública** (amarelo) escuta em todos os endereços e pode ser acessada de fora; **local** só em 127.0.0.1 ou ::1. O botão copia `localhost:PORTA` (local) ou o número (pública). Mostra até 6 portas.
 
-### 3.5 Contêineres
+### 3.6 Contêineres
 
 Até 10 contêineres, rodando primeiro, com CPU e memória (amostradas a cada 2× o intervalo do Docker, no mínimo 10 s). Botões: reiniciar e parar (rodando) ou iniciar (parado). Uma parada feita por você não gera alerta de "contêiner parou".
 
@@ -199,7 +230,7 @@ gsettings --schemadir ~/.local/share/gnome-shell/extensions/process-watcher@p3dr
 | `cog-color` | `auto`, `light`, `blue`, `green`, `orange` | `auto` |
 | `theme` | `auto`, `dark`, `light` | `auto` |
 | `use-accent` | booleano | `true` |
-| `cards-order` | lista | `['system', 'procs', 'agents', 'ports', 'containers']` |
+| `cards-order` | lista | `['system', 'procs', 'agents', 'chats', 'ports', 'containers']` |
 | `cards-hidden` | lista | `[]` |
 | `procs-count` | 3 a 20 | 5 |
 | `procs-sort` | `cpu`, `mem` | `cpu` |
@@ -247,7 +278,7 @@ GNOME Shell (extension.js)                     processo separado (collector/daem
 
 - **Nada bloqueia o GNOME Shell.** A coleta roda fora dele; a extensão só lê linhas JSON sem bloquear e redesenha o painel apenas quando ele está aberto.
 - **Cada fonte tem seu intervalo.** CPU/processos a cada 2 s, portas e Docker a cada 5 s, estatísticas dos contêineres a cada 10 s, agentes a cada 10 s.
-- **Agentes numa thread à parte.** Ler logs grandes ou esperar o `orca` (até 4 s) não atrasa a leitura de CPU. Só roda se o card ou o item IA estiverem visíveis.
+- **Agentes numa thread à parte.** Ler logs grandes ou esperar o `orca` (até 4 s) e o `agy usage` (alguns segundos, a cada 3 min) não atrasa a leitura de CPU. Só roda se o card ou o item IA estiverem visíveis.
 - **O coletor não fica órfão.** Se a extensão for desativada ou o Shell cair, o stdin fecha e o coletor sai. Se o coletor morrer, a extensão o reinicia em 5 s.
 
 ### Protocolo
@@ -273,19 +304,28 @@ GNOME Shell (extension.js)                     processo separado (collector/daem
 
 ```json
 {
-  "claude": {"today": 0, "today_cache": 0, "week": 0, "msgs_today": 0, "models": [],
-             "block": {"start": 0, "end": 0, "tokens": 0, "msgs": 0}},
+  "claude": {"today": 0, "today_io": 0, "today_cache": 0, "week": 0, "week_io": 0, "msgs_today": 0, "models": [],
+             "block": {"start": 0, "end": 0, "tokens": 0, "tokens_io": 0, "msgs": 0}},
   "codex": {"today": 0, "week": 0,
             "limits": {"plan": "plus", "primary": {"used": 42.0, "minutes": 300, "resets_at": 0},
                        "secondary": {"used": 13.0, "minutes": 10080, "resets_at": 0}}},
+  "agy": {"status": "ok", "t": 0, "stale": "…só quando a última consulta falhou",
+          "groups": [{"name": "Gemini", "windows": [{"window": "5h", "label": "Janela de 5 h", "used": 40.0,
+                                                    "resets_at": 0, "disabled": false}]}]},
   "sessions": [{"pid": 1, "name": "claude", "agent": "Claude Code", "cwd": "/home/…", "started": 0, "cpu": 0.0, "mem": 0}],
   "orca": {"status": "ok", "total": 3, "working": 1,
            "agents": [{"id": "…", "agent": "claude", "kind": "chat", "state": "working", "workspace": "…",
-                       "repo": "…", "title": "…", "last": "…", "updated": 0}]}
+                       "repo": "…", "title": "…", "last": "…", "updated": 0}]},
+  "chats": {"window": 7200,
+            "claude": {"total": 1, "open": 1,
+                       "items": [{"id": "…", "title": "…", "last": "…", "cwd": "/home/…", "model": "…",
+                                  "prompts": 3, "updated": 0, "open": true}]},
+            "codex": {"total": 0, "open": 0, "items": []},
+            "gemini": {"total": 0, "open": 0, "items": []}}
 }
 ```
 
-Cada parte vale `null` quando a ferramenta não está instalada ou não tem dados.
+Cada parte vale `null` quando a ferramenta não está instalada ou não tem dados. Em `chats`, as conversas do Gemini trazem também `source` (`Gemini CLI` ou `Antigravity`).
 
 ### Arquivos
 
@@ -295,13 +335,15 @@ Cada parte vale `null` quando a ferramenta não está instalada ou não tem dado
 | `extension/prefs.js` | preferências (libadwaita) |
 | `extension/lib/theme.js` | lê claro/escuro e cor de destaque do sistema |
 | `extension/lib/agents-view.js` | desenha o card de agentes |
+| `extension/lib/chats-view.js` | desenha o card de conversas ativas (abas por IA) |
 | `extension/lib/ui.js` | rótulos, botões, chips, barrinhas |
 | `extension/lib/format.js` | cores (paleta clara e escura) e formatação |
 | `extension/lib/ring.js`, `sparkline.js` | anéis e gráfico (Cairo) |
 | `extension/lib/daemon.js` | cliente do coletor |
 | `extension/lib/alerts.js`, `notify.js`, `confirm.js` | alertas, notificações, diálogo |
 | `extension/collector/collector.py` | sistema, processos, portas, Docker, thread de coleta |
-| `extension/collector/agents.py` | Claude Code, Codex, sessões e Orca |
+| `extension/collector/agents.py` | Claude Code, Codex, Antigravity, sessões e Orca |
+| `extension/collector/chats.py` | conversas ativas do Claude Code, Codex, Gemini CLI e Antigravity |
 | `extension/collector/updates.py` | aviso de versão nova (`git fetch`) e atualização (`git pull` + instalação) |
 | `extension/collector/daemon.py` | protocolo stdin/stdout |
 
@@ -317,8 +359,8 @@ Para gastar menos: aumente os intervalos, ou esconda o card de agentes e o item 
 
 ## 9. Segurança e privacidade
 
-- Nenhum dado sai da máquina. O único acesso à rede é o `git fetch` do aviso de versão nova, na pasta do repositório, com as suas credenciais do git (desligue em Preferências se preferir). O Docker é um socket local e o Orca é um comando local.
-- Os logs de IA são só lidos, nunca alterados. A última resposta de um agente do Orca aparece no painel: lembre disso ao compartilhar a tela.
+- Nenhum dado sai da máquina. Os acessos à rede são o `git fetch` do aviso de versão nova, na pasta do repositório, com as suas credenciais do git (desligue em Preferências se preferir), e o `agy usage`, que o próprio agy faz ao Google se ele estiver instalado. O Docker é um socket local e o Orca é um comando local.
+- Os logs de IA são só lidos, nunca alterados. A última resposta de um agente do Orca e o último pedido de cada conversa ativa aparecem no painel: lembre disso ao compartilhar a tela (ou esconda os cards no modo de edição).
 - Ações (encerrar processo, contêineres) só acontecem quando você clica, pedem confirmação por padrão e são limitadas ao seu usuário.
 
 ---

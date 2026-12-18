@@ -103,7 +103,7 @@ export default class Harness extends Extension {
             [55, () => {
                 const a = indicator()?._snap?.agents;
                 log(`agents claude-block=${a?.claude?.block?.tokens} codex-5h=${a?.codex?.limits?.primary?.used} ` +
-                    `orca=${a?.orca?.status}/${a?.orca?.total} sessions=${a?.sessions?.length}`);
+                    `agy-5h=${a?.agy?.groups?.[0]?.windows?.[0]?.used} chats-claude=${a?.chats?.claude?.total} orca=${a?.orca?.status}/${a?.orca?.total} sessions=${a?.sessions?.length}`);
                 log(`bar-ai ${indicator()?._barItems.ai.val.text}`);
             }],
             // modo de edição

@@ -1,6 +1,6 @@
 # Process Watcher
 
-Extensão do GNOME Shell que mostra **CPU, memória, processos, portas abertas, contêineres Docker e agentes de IA** (Claude Code, Codex, Orca) na barra superior, com histórico, alertas, ações rápidas e um painel que você monta do seu jeito.
+Extensão do GNOME Shell que mostra **CPU, memória, processos, portas abertas, contêineres Docker e agentes de IA** (Claude Code, Codex, Antigravity, Orca) na barra superior, com histórico, alertas, ações rápidas e um painel que você monta do seu jeito.
 
 ![Barra superior](docs/barra.png)
 
@@ -13,7 +13,7 @@ Extensão do GNOME Shell que mostra **CPU, memória, processos, portas abertas, 
 - **Painel:** anéis de CPU, memória e temperatura (ou carga, sem sensor), gráfico dos últimos minutos, processos, agentes de IA, portas (pública ou local) e contêineres.
 - **Tema do sistema:** segue o modo claro ou escuro e a cor de destaque do GNOME (ou do Yaru, no Ubuntu).
 - **Processos:** ordene por CPU ou memória, busque por nome ou PID e encerre com o **X** (Shift+clique ou o botão **Forçar** do diálogo mandam SIGKILL).
-- **Agentes de IA:** janela de 5 horas e uso do dia do Claude Code, limites do Codex, sessões rodando e agentes do [Orca](https://orca.dev) com estado e última resposta.
+- **Agentes de IA:** janela de 5 horas e uso do dia do Claude Code, limites do Codex e do Antigravity (`agy usage`), conversas ativas de cada IA em abas (Claude, Codex, Gemini), sessões rodando e agentes do [Orca](https://orca.dev) com estado e última resposta.
 - **Personalizar (lápis no painel):** escolha o que vai na barra, o tema, a engrenagem e quantos processos mostrar, e reordene ou esconda cada card vendo o resultado na hora.
 - **Ações rápidas:** encerrar processo, iniciar, parar e reiniciar contêiner, e copiar porta. Todas pedem confirmação, que você pode desligar.
 - **Alertas:** CPU ou RAM alta por um tempo, porta pública nova e contêiner que parou sozinho.
@@ -130,7 +130,7 @@ GNOME Shell                                processo separado
 - **Ações:**
   - Encerrar processo só vale para processos do seu usuário, e o coletor confere se o nome ainda bate com o PID antes de agir.
   - Contêiner só aceita `start`, `stop` e `restart`.
-- **Agentes de IA:** tudo é leitura local, sem rede e sem chave de API. Os logs do Claude Code e do Codex são lidos de forma incremental, e o `orca` só é chamado se estiver instalado. A leitura roda numa thread à parte e só fica ligada se o card ou o item IA da barra estiverem visíveis.
+- **Agentes de IA:** sem chave de API, e quase tudo é leitura local; só o `agy usage` (se o agy estiver instalado) consulta o Google, a cada 3 minutos. Os logs do Claude Code e do Codex são lidos de forma incremental, e o `orca` só é chamado se estiver instalado. A leitura roda numa thread à parte e só fica ligada se o card ou o item IA da barra estiverem visíveis.
 
 | Comando (stdin) | Efeito |
 |---|---|
@@ -172,7 +172,7 @@ O `make smoke` precisa de `gnome-shell`, `gnome-shell-extension-prefs` e `librsv
 - uma ação confirmada pelo diálogo;
 - o alerta de contêiner que caiu, e que uma parada manual não gera alerta;
 - os botões de ação visíveis;
-- o card de agentes de IA (com logs falsos do Claude Code e do Codex e um Orca falso);
+- o card de agentes de IA (com logs falsos do Claude Code e do Codex, um Orca falso e um agy falso);
 - o modo de edição, esconder e reordenar cards, o tema claro e a busca de processos;
 - a ausência de erros de JS;
 - o encerramento do coletor ao desativar.

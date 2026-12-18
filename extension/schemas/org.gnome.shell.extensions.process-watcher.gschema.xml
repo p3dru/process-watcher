@@ -33,7 +33,7 @@
     </key>
     <key name="use-accent" type="b"><default>true</default>
       <summary>Usar a cor de destaque do sistema nos anéis, no gráfico e nos botões</summary></key>
-    <key name="cards-order" type="as"><default>['system', 'procs', 'agents', 'ports', 'containers']</default>
+    <key name="cards-order" type="as"><default>['system', 'procs', 'agents', 'chats', 'ports', 'containers']</default>
       <summary>Ordem dos cards no painel</summary></key>
     <key name="cards-hidden" type="as"><default>[]</default><summary>Cards escondidos no painel</summary></key>
     <key name="procs-count" type="i"><range min="3" max="20"/><default>5</default>

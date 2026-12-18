@@ -56,8 +56,10 @@ def test_claude_usage_sums_today_and_block(tmp_path):
     )
     u = agents.ClaudeUsage([str(tmp_path)])
     r = u.read(now)
-    assert r["week"] == 165
-    assert r["block"]["tokens"] == 165 and r["block"]["msgs"] == 2
+    # total = entrada + saída + cache (como o /cost e o ccusage); *_io sem cache
+    assert r["week"] == 2165 and r["week_io"] == 165
+    assert r["today_cache"] == 2000
+    assert r["block"]["tokens"] == 2165 and r["block"]["tokens_io"] == 165 and r["block"]["msgs"] == 2
     assert r["block"]["end"] > now
     assert r["models"] == ["claude-opus-5-5"]
 
@@ -67,11 +69,11 @@ def test_claude_usage_is_incremental_and_dedupes(tmp_path):
     f = str(tmp_path / "projects" / "p" / "s.jsonl")
     write(f, [claude_line(now - 60, "m1", "r1")])
     u = agents.ClaudeUsage([str(tmp_path)])
-    assert u.read(now)["week"] == 150
+    assert u.read(now)["week_io"] == 150
     # resposta repetida (sessão retomada em outro arquivo) não conta duas vezes
     write(str(tmp_path / "projects" / "p" / "s2.jsonl"), [claude_line(now - 60, "m1", "r1")])
     write(f, [claude_line(now - 30, "m2", "r2")], mode="a")
-    assert u.read(now)["week"] == 300
+    assert u.read(now)["week_io"] == 300
 
 
 def test_claude_block_closed_after_five_hours(tmp_path):
@@ -79,7 +81,36 @@ def test_claude_block_closed_after_five_hours(tmp_path):
     write(str(tmp_path / "projects" / "p" / "s.jsonl"), [claude_line(now - 6 * 3600, "m1", "r1")])
     r = agents.ClaudeUsage([str(tmp_path)]).read(now)
     assert r["block"] is None
-    assert r["week"] == 150
+    assert r["week_io"] == 150
+
+
+def test_claude_counts_final_usage_of_split_responses(tmp_path):
+    # O Claude Code grava uma linha por bloco da resposta (raciocínio, texto,
+    # ferramenta), todas com o mesmo id; só a última tem a saída completa.
+    now = time.time()
+    write(
+        str(tmp_path / "projects" / "p" / "s.jsonl"),
+        [
+            claude_line(now - 60, "m1", "r1", inp=100, out=2, cache=1000),
+            claude_line(now - 59, "m1", "r1", inp=100, out=2, cache=1000),
+            claude_line(now - 58, "m1", "r1", inp=100, out=900, cache=1000),
+            claude_line(now - 50, "x", "rx", inp=0, out=0, cache=0, model="<synthetic>"),
+        ],
+    )
+    r = agents.ClaudeUsage([str(tmp_path)]).read(now)
+    assert r["today_io"] == 1000 and r["today"] == 2000
+    assert r["msgs_today"] == 1
+    assert r["models"] == ["claude-opus-5-5"]
+
+
+def test_claude_split_response_across_reads(tmp_path):
+    now = time.time()
+    f = str(tmp_path / "projects" / "p" / "s.jsonl")
+    write(f, [claude_line(now - 60, "m1", "r1", inp=100, out=2, cache=0)])
+    u = agents.ClaudeUsage([str(tmp_path)])
+    assert u.read(now)["today_io"] == 102
+    write(f, [claude_line(now - 58, "m1", "r1", inp=100, out=700, cache=0)], mode="a")
+    assert u.read(now)["today_io"] == 800
 
 
 def test_claude_absent_returns_none(tmp_path):
@@ -120,6 +151,84 @@ def test_codex_expired_window_is_hidden(tmp_path):
     write(str(tmp_path / "sessions" / "r.jsonl"), [codex_line(now - 2 * 86400, 10, primary=90.0, secondary=50.0)])
     r = agents.CodexUsage(str(tmp_path)).read(now)
     assert r["limits"] is None
+
+
+# -------------------------------------------------------- Antigravity ---
+AGY_JSON = {
+    "status": "SUCCESS",
+    "command": {
+        "data": {
+            "groups": [
+                {
+                    "name": "Gemini models",
+                    "buckets": [
+                        {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.9,
+                         "reset_time": "2099-01-01T00:00:00Z"},
+                        {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.25,
+                         "reset_time": "2099-01-01T00:00:00Z"},
+                    ],
+                },
+                {
+                    "name": "Claude and GPT models",
+                    "buckets": [
+                        {"id": "3p-5h", "remaining_fraction": 1},
+                        {"id": "3p-weekly", "disabled": True},
+                    ],
+                },
+            ]
+        }
+    },
+    "usage": {"cost": 0},
+}  # fmt: skip
+
+
+def fake_agy(tmp_path, body: str, code: int = 0) -> str:
+    exe = tmp_path / "agy"
+    calls = tmp_path / "agy-calls"
+    exe.write_text(f"#!/bin/sh\necho x >> {calls}\ncat <<'EOF'\n{body}\nEOF\nexit {code}\n")
+    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    return str(exe)
+
+
+def test_agy_usage_groups_and_windows():
+    groups = agents.parse_agy_usage(json.dumps(AGY_JSON), time.time())
+    assert [g["name"] for g in groups] == ["Gemini", "Claude and GPT"]
+    gem = groups[0]["windows"]
+    assert [w["label"] for w in gem] == ["Janela de 5 h", "Semana"]  # 5 h primeiro
+    assert gem[0]["used"] == 75.0 and gem[0]["resets_at"] > time.time()
+    third = groups[1]["windows"]
+    assert third[0]["window"] == "5h" and third[0]["used"] == 0.0  # janela tirada do id
+    assert third[1]["disabled"] and third[1]["used"] is None
+
+
+def test_agy_usage_rejects_other_answers():
+    assert agents.parse_agy_usage("Usage: agy [command]", 0) is None
+    assert agents.parse_agy_usage(json.dumps({"status": "ERROR"}), 0) is None
+
+
+def test_agy_probe_caches_and_keeps_last_good(tmp_path, monkeypatch):
+    monkeypatch.setenv("PW_AGY_BIN", fake_agy(tmp_path, json.dumps(AGY_JSON)))
+    u = agents.AgyUsage(ttl=100)
+    now = time.time()
+    r = u.read(now)
+    assert r["status"] == "ok" and len(r["groups"]) == 2
+    u.read(now + 10)  # dentro do intervalo: não chama o agy de novo
+    assert (tmp_path / "agy-calls").read_text().count("x") == 1
+    # o agy passou a falhar: continua mostrando a última leitura boa
+    monkeypatch.setenv("PW_AGY_BIN", fake_agy(tmp_path, "Error: not signed in, run agy login", code=1))
+    r = u.read(now + 200)
+    assert r["status"] == "ok" and r["stale"] == "faça login com `agy login`"
+
+
+def test_agy_old_version(tmp_path, monkeypatch):
+    monkeypatch.setenv("PW_AGY_BIN", fake_agy(tmp_path, 'unknown command "usage" for "agy"', code=1))
+    assert agents.AgyUsage().read()["status"].startswith("agy antigo")
+
+
+def test_agy_missing(monkeypatch):
+    monkeypatch.delenv("PW_AGY_BIN", raising=False)
+    monkeypatch.setattr(agents.shutil, "which", lambda _name: None)
+    assert agents.AgyUsage().read() is None
 
 
 # -------------------------------------------------------------- Orca ---

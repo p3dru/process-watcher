@@ -5,6 +5,7 @@ Uso: fake_agents.py HOME WORK
   HOME/.claude/projects/...   log do Claude Code com algumas respostas recentes
   HOME/.codex/sessions/...    log do Codex com limites de 5 h e da semana
   WORK/orca                   script que imita `orca agent list --json`
+  WORK/agy                    script que imita `agy usage --json`
   WORK/bin/claude             link para o sleep (aparece como sessão "claude")
 """
 
@@ -43,8 +44,12 @@ write(
             },
         }
         for i in range(1, 40)
+    ]
+    + [
+        {"type": "user", "timestamp": iso(now - 30), "cwd": "/home/dev/process-watcher", "sessionId": "sessao",
+         "message": {"role": "user", "content": "Cria a aba de conversas ativas"}},
     ],
-)
+)  # fmt: skip
 
 limits = {
     "plan_type": "plus",
@@ -82,6 +87,20 @@ orca = os.path.join(work, "orca")
 with open(orca, "w") as f:
     f.write(f"#!/bin/sh\ncat <<'EOF'\n{body}\nEOF\n")
 os.chmod(orca, 0o755)
+
+bucket = {"remaining_fraction": 0.6, "reset_time": iso(now + 3 * 3600)}
+usage = {
+    "status": "SUCCESS",
+    "command": {"data": {"groups": [
+        {"name": "Gemini models", "buckets": [{"id": "gemini-5h", "window": "5h", **bucket},
+                                              {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.9}]},
+        {"name": "Claude and GPT models", "buckets": [{"id": "3p-5h", "window": "5h", "remaining_fraction": 1}]},
+    ]}},
+}  # fmt: skip
+agy = os.path.join(work, "agy")
+with open(agy, "w") as f:
+    f.write(f"#!/bin/sh\ncat <<'EOF'\n{json.dumps(usage)}\nEOF\n")
+os.chmod(agy, 0o755)
 
 os.makedirs(os.path.join(work, "bin"), exist_ok=True)
 link = os.path.join(work, "bin", "claude")

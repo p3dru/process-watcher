@@ -38,9 +38,9 @@ if ! gdbus call --system --dest org.freedesktop.DBus --object-path /org/freedesk
 fi
 
 /usr/bin/python3 "$ROOT/tests/python/fake_docker.py" "$PW_DOCKER_SOCK" >/dev/null & FAKE=$!
-# Agentes de IA de mentira: logs do Claude Code e do Codex, um Orca e uma sessão "claude".
+# Agentes de IA de mentira: logs do Claude Code e do Codex, um Orca, um agy e uma sessão "claude".
 /usr/bin/python3 "$ROOT/tests/shell/fake_agents.py" "$HOME" "$WORK"
-export PW_ORCA_BIN="$WORK/orca"
+export PW_ORCA_BIN="$WORK/orca" PW_AGY_BIN="$WORK/agy"
 # Atualização: um "GitHub" local (repositório bare) com um commit a mais que a
 # pasta de desenvolvimento. O install.sh dela só marca que rodou.
 export PW_UPDATE_FIRST_CHECK=62 GIT_CONFIG_GLOBAL=/dev/null
@@ -94,7 +94,7 @@ check "sem alerta para parada manual" '! grep -q "Contêiner parou: api-disaster
 check "sem erros de JS da extensão"   '! grep -E "JS ERROR|\[process-watcher\]|ext-error|had error" "$LOG" | grep -qiv "harness"'
 check "botões de ação visíveis"       'grep -qE "PW-SMOKE action-button-width ([1-9][0-9])" "$LOG"'
 check "capturas salvas"               '[[ $(ls "$OUT"/*.png 2>/dev/null | wc -l) -ge 10 ]]'
-check "agentes de IA lidos"            'grep -qE "PW-SMOKE agents claude-block=[1-9][0-9]* codex-5h=42 orca=ok/3 sessions=[1-9]" "$LOG"'
+check "agentes de IA lidos"            'grep -qE "PW-SMOKE agents claude-block=[1-9][0-9]* codex-5h=42 agy-5h=40 chats-claude=1 orca=ok/3 sessions=[1-9]" "$LOG"'
 check "modo de edição abriu"          'grep -q "PW-SMOKE edit-bar true" "$LOG"'
 check "card escondido e reordenado"   'grep -q "PW-SMOKE layout ports-visible=false order=system,agents,procs" "$LOG"'
 check "tema claro aplicado"           'grep -q "PW-SMOKE light true" "$LOG"'

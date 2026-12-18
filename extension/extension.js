@@ -16,6 +16,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 import {renderAgents} from './lib/agents-view.js';
+import {CHAT_TABS, chatTabLabel, renderChats} from './lib/chats-view.js';
 import {AlertEngine} from './lib/alerts.js';
 import {confirm} from './lib/confirm.js';
 import {DaemonClient} from './lib/daemon.js';
@@ -28,9 +29,9 @@ import {chip, dot, iconButton, lbl, meter, row, shiftHeld, spacer} from './lib/u
 
 const COG_FRAMES = 8; // quadros 0..7 (o 8 é igual ao 0: 8 dentes = simetria de 45°)
 const MAX_PORTS = 6;
-const CARD_IDS = ['system', 'procs', 'agents', 'ports', 'containers'];
+const CARD_IDS = ['system', 'procs', 'agents', 'chats', 'ports', 'containers'];
 const CARD_TITLES = {
-    system: 'Sistema', procs: 'Processos', agents: 'Agentes de IA', ports: 'Portas abertas', containers: 'Contêineres',
+    system: 'Sistema', procs: 'Processos', agents: 'Agentes de IA', chats: 'Conversas ativas', ports: 'Portas abertas', containers: 'Contêineres',
 };
 const BAR_ITEMS = [
     ['cpu', 'CPU', 'show-cpu', 'Uso de CPU'],
@@ -112,7 +113,8 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
     }
 
     get _agentsWanted() {
-        return this._settings.get_boolean('show-agents') || !this._hidden().includes('agents');
+        const hidden = this._hidden();
+        return this._settings.get_boolean('show-agents') || !hidden.includes('agents') || !hidden.includes('chats');
     }
 
     _applyIntervals() {
@@ -279,6 +281,24 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
         const agents = this._card('agents');
         this._agentsBox = agents.body;
         this._agentsCount = agents.count;
+
+        // conversas ativas: uma aba (chip) por IA
+        const chats = this._card('chats');
+        this._chatsBox = chats.body;
+        this._chatsCount = chats.count;
+        this._chatsTab = 'claude';
+        this._chatTabs = {};
+        const tabs = new St.BoxLayout({style_class: 'pw-chat-tabs'});
+        for (const [key, name] of CHAT_TABS) {
+            const c = this._addChip(tabs, name, () => {
+                this._chatsTab = key;
+                this._refreshChips();
+                this._renderPanel();
+            }, () => this._chatsTab === key, `Conversas do ${name}`);
+            c.add_style_class_name('pw-chip-small');
+            this._chatTabs[key] = [c, name];
+        }
+        chats.actor.insert_child_above(tabs, chats.head);
 
         const ports = this._card('ports');
         this._portsBox = ports.body;
@@ -677,6 +697,12 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
         this._renderContainers(snap, actions);
         if (this._editing || !this._hidden().includes('agents'))
             this._agentsCount.text = renderAgents(this._agentsBox, snap.agents);
+        if (this._editing || !this._hidden().includes('chats')) {
+            const chats = snap.agents?.chats;
+            for (const [key, [c, name]] of Object.entries(this._chatTabs))
+                c.label = chatTabLabel(chats, key, name);
+            this._chatsCount.text = renderChats(this._chatsBox, chats, this._chatsTab);
+        }
 
         if (snap.self) {
             this._footer.text = `coletor ${snap.self.cpu.toFixed(1)}% CPU · ${fmtBytes(snap.self.rss)} · ` +

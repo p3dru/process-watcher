@@ -1,4 +1,4 @@
-// Card "Agentes de IA": uso do Claude Code e do Codex, sessões rodando e Orca.
+// Card "Agentes de IA": uso do Claude Code, do Codex e do Antigravity, sessões rodando e Orca.
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
@@ -68,6 +68,15 @@ export function renderAgents(box, data) {
             lbl(`hoje ${fmtTokens(c.today)} · 7 dias ${fmtTokens(c.week)} · ${c.msgs_today} respostas hoje`,
                 'pw-sub-muted'),
         ]);
+        // O total inclui o cache (é o que a API cobra e o que o /cost mostra);
+        // aqui fica a parte que é entrada + saída de verdade.
+        if (c.today_io !== undefined) {
+            row(box, [
+                indent(),
+                lbl(`hoje: ${fmtTokens(c.today_io)} entrada/saída + ${fmtTokens(c.today_cache)} cache`,
+                    'pw-sub-muted'),
+            ]);
+        }
     }
 
     // ---------------------------------------------------------------- Codex
@@ -97,6 +106,37 @@ export function renderAgents(box, data) {
             }
         }
         row(box, [indent(), lbl(`hoje ${fmtTokens(x.today)} tokens · 7 dias ${fmtTokens(x.week)}`, 'pw-sub-muted')]);
+    }
+
+    // ---------------------------------------------------------- Antigravity
+    const g = data.agy;
+    if (g) {
+        any = true;
+        if (g.status !== 'ok') {
+            section(box, 'Antigravity', '');
+            row(box, [dot('idle'), lbl(`agy usage: ${g.status}`, 'pw-muted')]);
+        } else {
+            section(box, 'Antigravity', g.stale ? `lido ${fmtWhen(g.t)}` : 'agy usage');
+            if (!g.groups.length)
+                row(box, [lbl('Nenhuma cota informada.', 'pw-muted')]);
+            for (const grp of g.groups) {
+                row(box, [lbl(grp.name, 'pw-sub-muted')]);
+                for (const w of grp.windows) {
+                    if (w.disabled) {
+                        row(box, [dot('idle'), lbl(w.label, 'pw-name', 120), lbl('indisponível no plano', 'pw-muted')]);
+                        continue;
+                    }
+                    row(box, [
+                        dot(w.used >= 85 ? 'off' : w.used >= 65 ? 'warn' : 'on'),
+                        lbl(w.label, 'pw-name', 120),
+                        meter(w.used, levelClass, 80),
+                        lbl(`${Math.round(w.used)}%`, 'pw-val', 40, Clutter.ActorAlign.END),
+                        spacer(),
+                        lbl(w.resets_at ? `renova ${fmtWhen(w.resets_at)}` : '', 'pw-muted'),
+                    ]);
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------ sessões rodando
@@ -147,7 +187,7 @@ export function renderAgents(box, data) {
     }
 
     if (!any)
-        row(box, [lbl('Nenhum agente encontrado (Claude Code, Codex ou Orca).', 'pw-muted')]);
+        row(box, [lbl('Nenhum agente encontrado (Claude Code, Codex, Antigravity ou Orca).', 'pw-muted')]);
     const n = sessions.length;
     return working ? `${n} rodando · ${working} no Orca` : `${n} rodando`;
 }

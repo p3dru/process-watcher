@@ -133,6 +133,7 @@
 .pw-chip:focus { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35); }
 .pw-chip.active { font-weight: bold; }
 .pw-chip-small { font-size: 7.5pt; padding: 1px 7px; }
+.pw-chat-tabs { spacing: 4px; padding-bottom: 6px; }
 
 /* modo de edição */
 .pw-edit { spacing: 6px; border-color: rgba(255, 255, 255, 0.14); }

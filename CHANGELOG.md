@@ -8,6 +8,11 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 - **Aviso de versão nova:** o coletor faz `git fetch` na pasta de onde a extensão foi instalada (um minuto depois do login e a cada 6 horas) e avisa com notificação e um aviso no painel quando o GitHub tem commits novos. O botão **Atualizar** faz `git pull --ff-only` e reinstala. Funciona com repositório privado; pasta, intervalo e liga/desliga nas preferências.
 - **Auto-instalação para quem desenvolve:** `bash .githooks/setup` liga hooks do git que reinstalam a extensão a cada commit, pull, troca de branch ou rebase que mude `extension/`.
 - O `install.sh` grava de qual pasta a extensão foi instalada (`.origem`).
+- **Antigravity no card de agentes:** cota de 5 horas e da semana de cada grupo de modelos (Gemini; Claude e GPT), lida com `agy usage --json` a cada 3 minutos. Processos `agy` aparecem em "Rodando agora".
+- **Card "Conversas ativas":** conversas das últimas 2 horas numa aba por IA (Claude, Codex, Gemini), com título, último pedido, pasta, modelo e se o programa ainda está aberto. O Gemini junta Gemini CLI e Antigravity (`agy conversations list`).
+
+### Corrigido
+- **Tokens do Claude Code:** uma resposta com vários blocos (raciocínio, texto, ferramenta) vira várias linhas no log, e só a última tem a saída completa; o coletor contava a primeira e ficava abaixo do real. Agora conta o uso final de cada resposta, ignora mensagens `<synthetic>` e os totais incluem o cache, como o `/cost` e o `ccusage` (a parte de entrada/saída aparece numa linha à parte).
 
 ## [0.3.0] - 2026-12-14
 
