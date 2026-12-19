@@ -33,6 +33,13 @@ const CARD_IDS = ['system', 'procs', 'agents', 'chats', 'ports', 'containers'];
 const CARD_TITLES = {
     system: 'Sistema', procs: 'Processos', agents: 'Agentes de IA', chats: 'Conversas ativas', ports: 'Portas abertas', containers: 'Contêineres',
 };
+// Abas do painel: cada card mora numa aba, para não precisar rolar uma tela só.
+const TABS = [
+    ['procs', 'Processos', ['system', 'procs']],
+    ['ai', 'IA', ['agents', 'chats']],
+    ['net', 'Contêineres e portas', ['containers', 'ports']],
+];
+const TAB_OF = Object.fromEntries(TABS.flatMap(([tab, , ids]) => ids.map(id => [id, tab])));
 const BAR_ITEMS = [
     ['cpu', 'CPU', 'show-cpu', 'Uso de CPU'],
     ['ram', 'RAM', 'show-ram', 'Uso de memória'],
@@ -53,6 +60,7 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
         this._error = null;
         this._lastSysT = null;
         this._editing = false;
+        this._tab = 'procs';
         this._chips = [];
         this._searchId = 0;
         this._notifier = new Notifier();
@@ -212,6 +220,7 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
         head.add_child(iconButton('emblem-system-symbolic', 'Preferências', () => this._openPrefs()));
         root.add_child(head);
         root.add_child(this._buildUpdateBanner());
+        root.add_child(this._buildTabs());
 
         // Tudo abaixo do cabeçalho rola quando não cabe na tela.
         const body = new St.BoxLayout({vertical: true, style_class: 'pw-cards'});
@@ -437,7 +446,7 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
             const c = this._cards[id];
             this._cardsBox.set_child_at_index(c.actor, i);
             const off = hidden.includes(id);
-            c.actor.visible = this._editing || !off;
+            c.actor.visible = this._inTab(id) && (this._editing || !off);
             c.actor.opacity = this._editing && off ? 110 : 255;
             c.eye.child.icon_name = off ? 'view-conceal-symbolic' : 'view-reveal-symbolic';
             c.edit.visible = this._editing;
@@ -450,11 +459,14 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
     }
 
     _moveCard(id, delta) {
+        // troca de lugar com o vizinho da mesma aba (os das outras abas não aparecem)
         const order = this._order();
-        const i = order.indexOf(id);
-        const j = i + delta;
-        if (j < 0 || j >= order.length)
+        const same = order.filter(o => TAB_OF[o] === TAB_OF[id]);
+        const k = same.indexOf(id) + delta;
+        if (k < 0 || k >= same.length)
             return;
+        const i = order.indexOf(id);
+        const j = order.indexOf(same[k]);
         [order[i], order[j]] = [order[j], order[i]];
         this._settings.set_strv('cards-order', order);
     }
@@ -500,6 +512,32 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
             }
         }
         this._procCountLbl?.set_text(String(this._settings.get_int('procs-count')));
+    }
+
+    // ------------------------------------------------------------- abas ---
+    _buildTabs() {
+        const tabs = new St.BoxLayout({style_class: 'pw-tabs'});
+        for (const [key, name] of TABS) {
+            const c = this._addChip(tabs, name, () => this._setTab(key), () => this._tab === key, `Aba ${name}`);
+            c.add_style_class_name('pw-tab');
+        }
+        return tabs;
+    }
+
+    _setTab(tab) {
+        if (this._tab === tab || !TABS.some(([key]) => key === tab))
+            return;
+        this._tab = tab;
+        this._applyLayout();
+        this._refreshChips();
+        if (this.menu.isOpen) {
+            this._renderPanel();
+            this._spark?.redraw();
+        }
+    }
+
+    _inTab(id) {
+        return TAB_OF[id] === this._tab;
     }
 
     _buildEditBar() {
@@ -660,7 +698,7 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
         }
         const d = snap.docker;
         this._barItems.ctr.val.text = d?.status === 'ok'
-            ? String(d.items.filter(c => c.state === 'running').length) : '–';
+            ? String(d.running ?? d.items.filter(c => c.state === 'running').length) : '–';
         this._barItems.ai.val.text = snap.agents ? String(snap.agents.sessions?.length ?? 0) : '–';
         this._alerts.check(snap);
         this._maybeNotifyUpdate(snap.update);
@@ -692,12 +730,17 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
         this._legendMem.set_style(`background-color: ${cssColor(COLORS.mem)};`);
 
         this._renderUpdate(snap.update);
-        this._renderProcs(snap, actions);
-        this._renderPorts(snap, actions);
-        this._renderContainers(snap, actions);
-        if (this._editing || !this._hidden().includes('agents'))
+        // só desenha os cards da aba aberta (as outras são desenhadas ao trocar de aba)
+        const show = id => this._inTab(id) && (this._editing || !this._hidden().includes(id));
+        if (show('procs'))
+            this._renderProcs(snap, actions);
+        if (show('ports'))
+            this._renderPorts(snap, actions);
+        if (show('containers'))
+            this._renderContainers(snap, actions);
+        if (show('agents'))
             this._agentsCount.text = renderAgents(this._agentsBox, snap.agents);
-        if (this._editing || !this._hidden().includes('chats')) {
+        if (show('chats')) {
             const chats = snap.agents?.chats;
             for (const [key, [c, name]] of Object.entries(this._chatTabs))
                 c.label = chatTabLabel(chats, key, name);
@@ -814,7 +857,7 @@ class ProcessWatcherIndicator extends PanelMenu.Button {
             }
             row(this._ctrBox, cells);
         }
-        const run = d.items.filter(c => c.state === 'running').length;
+        const run = d.running ?? d.items.filter(c => c.state === 'running').length;
         this._ctrCount.text = `${run} de ${d.total ?? d.items.length} ativos`;
     }
 

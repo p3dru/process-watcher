@@ -35,6 +35,22 @@ function shortModel(m) {
     return m.replace(/^claude-/, '').replace(/-\d{8}$/, '');
 }
 
+function limitDot(used) {
+    return dot(used >= 85 ? 'off' : used >= 65 ? 'warn' : 'on');
+}
+
+/** Uma linha de limite do plano: nome, barrinha, percentual usado e quando renova. */
+function limitRow(box, label, used, resetsAt) {
+    row(box, [
+        limitDot(used),
+        lbl(label, 'pw-name', 120),
+        meter(used, levelClass, 80),
+        lbl(`${Math.round(used)}%`, 'pw-val', 40, Clutter.ActorAlign.END),
+        spacer(),
+        lbl(resetsAt ? `renova ${fmtWhen(resetsAt)}` : '', 'pw-muted'),
+    ]);
+}
+
 /** Desenha o card. Devolve o texto do contador do cabeçalho. */
 export function renderAgents(box, data) {
     box.destroy_all_children();
@@ -50,8 +66,19 @@ export function renderAgents(box, data) {
     if (c) {
         any = true;
         const models = (c.models ?? []).map(shortModel).join(', ');
-        section(box, 'Claude Code', models);
-        if (c.block) {
+        const pl = c.plan_limits;
+        section(box, 'Claude Code', pl?.plan ? `plano ${pl.plan}` : models);
+        if (pl?.status === 'ok') {
+            // os mesmos números do /usage do Claude Code
+            for (const w of pl.windows)
+                limitRow(box, w.label, w.used, w.resets_at);
+            if (pl.stale)
+                row(box, [indent(), lbl(`lido ${fmtWhen(pl.t)} · ${pl.stale}`, 'pw-sub-muted', 330)]);
+        } else if (pl) {
+            row(box, [indent(), lbl(`limites do plano: ${pl.status}`, 'pw-sub-muted', 330)]);
+        }
+        // sem o percentual do plano, mostra a janela de 5 h em tokens (dos logs)
+        if (pl?.status !== 'ok' && c.block) {
             const left = c.block.end - now;
             row(box, [
                 dot('on'),
@@ -60,12 +87,12 @@ export function renderAgents(box, data) {
                 spacer(),
                 lbl(`renova às ${fmtClock(c.block.end)} (${fmtAge(left)})`, 'pw-muted'),
             ]);
-        } else {
+        } else if (pl?.status !== 'ok') {
             row(box, [dot('idle'), lbl('Janela de 5 h', 'pw-name', 120), lbl('sem uso agora', 'pw-muted')]);
         }
         row(box, [
             indent(),
-            lbl(`hoje ${fmtTokens(c.today)} · 7 dias ${fmtTokens(c.week)} · ${c.msgs_today} respostas hoje`,
+            lbl(`tokens hoje ${fmtTokens(c.today)} · 7 dias ${fmtTokens(c.week)} · ${c.msgs_today} respostas hoje`,
                 'pw-sub-muted'),
         ]);
         // O total inclui o cache (é o que a API cobra e o que o /cost mostra);
@@ -85,27 +112,34 @@ export function renderAgents(box, data) {
         any = true;
         const lim = x.limits;
         section(box, 'Codex', lim?.plan ? `plano ${lim.plan}` : '');
+        const windowLabel = (w, fallback, prefix = '') => {
+            let label = fallback;
+            if (w.minutes >= 1440)
+                label = 'Semana';
+            else if (w.minutes)
+                label = `Janela de ${Math.round(w.minutes / 60)} h`;
+            return prefix ? `${label} · ${prefix}` : label;
+        };
         if (lim) {
             for (const [key, name] of [['primary', 'Janela de 5 h'], ['secondary', 'Semana']]) {
-                const w = lim[key];
-                if (!w)
-                    continue;
-                let label = name;
-                if (w.minutes >= 1440)
-                    label = 'Semana';
-                else if (w.minutes)
-                    label = `Janela de ${Math.round(w.minutes / 60)} h`;
-                row(box, [
-                    dot(w.used >= 85 ? 'off' : w.used >= 65 ? 'warn' : 'on'),
-                    lbl(label, 'pw-name', 120),
-                    meter(w.used, levelClass, 80),
-                    lbl(`${Math.round(w.used)}%`, 'pw-val', 40, Clutter.ActorAlign.END),
-                    spacer(),
-                    lbl(w.resets_at ? `renova ${fmtWhen(w.resets_at)}` : '', 'pw-muted'),
-                ]);
+                if (lim[key])
+                    limitRow(box, windowLabel(lim[key], name), lim[key].used, lim[key].resets_at);
             }
+            // outros limites da conta (por exemplo, de um modelo específico)
+            for (const e of lim.extra ?? []) {
+                for (const [key, name] of [['primary', 'Janela de 5 h'], ['secondary', 'Semana']]) {
+                    if (e[key])
+                        limitRow(box, windowLabel(e[key], name, e.name), e[key].used, e[key].resets_at);
+                }
+            }
+            if (lim.source === 'logs')
+                row(box, [indent(), lbl(`da última resposta nos logs · codex app-server: ${x.limits_error}`, 'pw-sub-muted', 330)]);
+            else if (lim.stale)
+                row(box, [indent(), lbl(`lido ${fmtWhen(lim.t)} · ${lim.stale}`, 'pw-sub-muted', 330)]);
+        } else if (x.limits_error) {
+            row(box, [indent(), lbl(`limites do plano: ${x.limits_error}`, 'pw-sub-muted', 330)]);
         }
-        row(box, [indent(), lbl(`hoje ${fmtTokens(x.today)} tokens · 7 dias ${fmtTokens(x.week)}`, 'pw-sub-muted')]);
+        row(box, [indent(), lbl(`tokens hoje ${fmtTokens(x.today)} · 7 dias ${fmtTokens(x.week)}`, 'pw-sub-muted')]);
     }
 
     // ---------------------------------------------------------- Antigravity
@@ -126,14 +160,7 @@ export function renderAgents(box, data) {
                         row(box, [dot('idle'), lbl(w.label, 'pw-name', 120), lbl('indisponível no plano', 'pw-muted')]);
                         continue;
                     }
-                    row(box, [
-                        dot(w.used >= 85 ? 'off' : w.used >= 65 ? 'warn' : 'on'),
-                        lbl(w.label, 'pw-name', 120),
-                        meter(w.used, levelClass, 80),
-                        lbl(`${Math.round(w.used)}%`, 'pw-val', 40, Clutter.ActorAlign.END),
-                        spacer(),
-                        lbl(w.resets_at ? `renova ${fmtWhen(w.resets_at)}` : '', 'pw-muted'),
-                    ]);
+                    limitRow(box, w.label, w.used, w.resets_at);
                 }
             }
         }

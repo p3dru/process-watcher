@@ -33,6 +33,46 @@ def test_read_system_has_expected_fields():
     assert s["nprocs"] > 0
 
 
+def test_memory_used_matches_percent():
+    s = collector.read_system()
+    assert abs(s["mem_used"] / s["mem_total"] * 100 - s["mem"]) < 1.5
+
+
+def test_proc_cpu_is_share_of_whole_machine(monkeypatch):
+    calls = {"n": 0}
+
+    def busy():
+        while calls["n"] < 3_000_000:
+            calls["n"] += 1
+
+    collector.read_procs(limit=500)
+    busy()
+    me = [p for p in collector.read_procs(limit=500) if p["pid"] == os.getpid()][0]
+    assert 0 <= me["cpu"] <= 100
+
+
+def test_docker_sock_discovery(tmp_path, monkeypatch):
+    monkeypatch.delenv("PW_DOCKER_SOCK", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("DOCKER_HOST", "unix:///tmp/outro.sock")
+    assert collector.docker_sock() == "/tmp/outro.sock"
+    monkeypatch.delenv("DOCKER_HOST")
+    # contexto atual do Docker Desktop
+    (tmp_path / ".docker" / "contexts" / "meta" / "abc").mkdir(parents=True)
+    (tmp_path / ".docker" / "config.json").write_text('{"currentContext": "desktop-linux"}')
+    (tmp_path / ".docker" / "contexts" / "meta" / "abc" / "meta.json").write_text(
+        '{"Name": "desktop-linux", "Endpoints": {"docker": {"Host": "unix:///home/x/.docker/desktop/docker.sock"}}}'
+    )
+    assert collector.docker_sock() == "/home/x/.docker/desktop/docker.sock"
+    (tmp_path / ".docker" / "config.json").write_text("{}")
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "docker.sock").write_text("")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(run))
+    monkeypatch.setattr(collector, "DEFAULT_SOCK", str(tmp_path / "nao-existe.sock"))
+    assert collector.docker_sock() == str(run / "docker.sock")
+
+
 def test_read_procs_marks_own_processes():
     procs = collector.read_procs(limit=500)
     me = [p for p in procs if p["pid"] == os.getpid()]
@@ -75,7 +115,7 @@ def test_docker_missing_socket(monkeypatch, tmp_path):
 
 def test_docker_lists_running_first(docker):
     d = collector.DockerProbe().containers()
-    assert d["status"] == "ok" and d["total"] == 5
+    assert d["status"] == "ok" and d["total"] == 5 and d["running"] == 3
     states = [c["state"] for c in d["items"]]
     assert states[:3] == ["running"] * 3
     assert d["items"][0]["ports"]

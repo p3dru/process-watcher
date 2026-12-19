@@ -506,15 +506,46 @@ class AgentsProbe:
         self.claude = ClaudeUsage()
         self.codex = CodexUsage()
         self.agy = AgyUsage()
+        from limits import ClaudeLimits, CodexLimits
+
+        self.claude_limits = ClaudeLimits()
+        self.codex_limits = CodexLimits()
         from chats import ChatsProbe  # depois daqui: chats.py usa as funções deste módulo
 
         self.chats = ChatsProbe()
 
+    def _claude(self) -> dict | None:
+        """Tokens dos logs + percentual de cada limite do plano (o mesmo do /usage)."""
+        usage = self.claude.read()
+        lim = self.claude_limits.read()
+        if usage is None and lim is None:
+            return None
+        usage = usage or {"today": 0, "today_io": 0, "today_cache": 0, "week": 0, "week_io": 0,
+                          "msgs_today": 0, "block": None, "models": []}  # fmt: skip
+        usage["plan_limits"] = lim
+        return usage
+
+    def _codex(self) -> dict | None:
+        """Tokens dos logs; os limites vêm do `codex app-server` (como o /status) e,
+        se ele falhar, do último evento gravado nos logs."""
+        usage = self.codex.read()
+        lim = self.codex_limits.read()
+        if usage is None and lim is None:
+            return None
+        usage = usage or {"today": 0, "week": 0, "limits": None}
+        if lim and lim.get("status") == "ok":
+            usage["limits"] = {k: v for k, v in lim.items() if k != "status"}
+        elif lim:
+            usage["limits_error"] = lim["status"]
+            if usage.get("limits"):
+                usage["limits"]["source"] = "logs"
+        return usage
+
     def read(self) -> dict:
         out: dict = {"t": time.time()}
         for key, fn in (
-            ("claude", self.claude.read),
-            ("codex", self.codex.read),
+            ("claude", self._claude),
+            ("codex", self._codex),
             ("agy", self.agy.read),
             ("sessions", read_sessions),
             ("orca", read_orca),

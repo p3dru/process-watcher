@@ -10,6 +10,7 @@ O Docker é acessado direto pela API no socket Unix, sem chamar o comando
 
 from __future__ import annotations
 
+import glob
 import http.client
 import json
 import os
@@ -28,8 +29,53 @@ MAX_CONTAINERS = 10
 DOCKER_ACTIONS = ("start", "stop", "restart")
 
 
+def _unix_path(host) -> str | None:
+    if isinstance(host, str) and host.startswith("unix://"):
+        return host[len("unix://") :]
+    return None
+
+
+def _context_sock(home: str) -> str | None:
+    """Socket do contexto atual do Docker (`docker context use`), como o Docker Desktop."""
+    try:
+        with open(os.path.join(home, ".docker", "config.json"), encoding="utf-8") as f:
+            name = json.load(f).get("currentContext")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not name or name == "default":
+        return None
+    for meta in glob.glob(os.path.join(home, ".docker", "contexts", "meta", "*", "meta.json")):
+        try:
+            with open(meta, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("Name") == name:
+            return _unix_path(((data.get("Endpoints") or {}).get("docker") or {}).get("Host"))
+    return None
+
+
 def docker_sock() -> str:
-    return os.environ.get("PW_DOCKER_SOCK", DEFAULT_SOCK)
+    """Onde está a API do Docker. A ordem é a do próprio comando `docker`:
+    PW_DOCKER_SOCK (testes), DOCKER_HOST, o contexto atual (Docker Desktop) e,
+    por fim, os sockets conhecidos (sistema, rootless, Docker Desktop, Podman)."""
+    env = os.environ.get("PW_DOCKER_SOCK")
+    if env:
+        return env
+    home = os.path.expanduser("~")
+    explicit = _unix_path(os.environ.get("DOCKER_HOST")) or _context_sock(home)
+    if explicit:
+        return explicit
+    run = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    for path in (
+        DEFAULT_SOCK,
+        os.path.join(run, "docker.sock"),
+        os.path.join(home, ".docker", "desktop", "docker.sock"),
+        os.path.join(run, "podman", "podman.sock"),
+    ):
+        if os.path.exists(path):
+            return path
+    return DEFAULT_SOCK
 
 
 # ---------------------------------------------------------------- Docker ---
@@ -107,7 +153,13 @@ class DockerProbe:
         for gone in set(self.usage) - live:
             self.usage.pop(gone, None)
             self.prev.pop(gone, None)
-        return {"status": "ok", "items": items[:MAX_CONTAINERS], "total": len(items)}
+        return {
+            "status": "ok",
+            "items": items[:MAX_CONTAINERS],
+            "total": len(items),
+            # conta todos, não só os 10 da lista (a barra mostrava no máximo 10)
+            "running": sum(1 for c in items if c["state"] == "running"),
+        }
 
     def stats(self, items: list[dict]) -> None:
         for c in items:
@@ -120,13 +172,14 @@ class DockerProbe:
             cpu = s.get("cpu_stats", {})
             total = cpu.get("cpu_usage", {}).get("total_usage", 0)
             system = cpu.get("system_cpu_usage", 0)
-            ncpu = cpu.get("online_cpus") or psutil.cpu_count() or 1
             pct = None
             if c["id"] in self.prev:
                 pt, ps = self.prev[c["id"]]
                 dt, ds = total - pt, system - ps
+                # system_cpu_usage soma todos os núcleos: dt/ds já é a fração da
+                # máquina inteira (o `docker stats` multiplica pelos núcleos e passa de 100%)
                 if ds > 0 and dt >= 0:
-                    pct = dt / ds * ncpu * 100
+                    pct = dt / ds * 100
             self.prev[c["id"]] = (total, system)
             mem = s.get("memory_stats", {})
             extra = mem.get("stats", {})
@@ -169,8 +222,11 @@ def read_system() -> dict:
     ncpu = psutil.cpu_count() or 1
     return {
         "cpu": psutil.cpu_percent(None),
+        # "Usada" = total - disponível, a mesma conta do percentual (e do Monitor
+        # do Sistema). vm.used do psutil deixa de fora buffers e cache e não
+        # batia com o percentual mostrado ao lado.
         "mem": vm.percent,
-        "mem_used": vm.used,
+        "mem_used": vm.total - vm.available,
         "mem_total": vm.total,
         "temp": temp,
         "temp_label": temp_label,
@@ -187,6 +243,7 @@ def read_procs(limit: int = TOP_PROCS, query: str = "") -> list[dict]:
     """Os processos que mais usam CPU e memória. Com query, também todos
     cujo nome contém o texto (ou cujo PID é o número buscado), até 50."""
     uid = os.getuid()
+    ncpu = psutil.cpu_count() or 1
     query = query.strip().lower()
     out = []
     for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_info", "uids"]):
@@ -197,7 +254,9 @@ def read_procs(limit: int = TOP_PROCS, query: str = "") -> list[dict]:
             {
                 "pid": info["pid"],
                 "name": info.get("name") or "?",
-                "cpu": info.get("cpu_percent") or 0.0,
+                # percentual da máquina toda (0-100), como o Monitor do Sistema e a barra;
+                # o psutil devolve por núcleo (um processo pode passar de 100%)
+                "cpu": (info.get("cpu_percent") or 0.0) / ncpu,
                 "mem": mi.rss if mi else 0,
                 "own": bool(uids) and uids.real == uid,
             }

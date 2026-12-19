@@ -13,7 +13,8 @@ Extensão do GNOME Shell que mostra **CPU, memória, processos, portas abertas, 
 - **Painel:** anéis de CPU, memória e temperatura (ou carga, sem sensor), gráfico dos últimos minutos, processos, agentes de IA, portas (pública ou local) e contêineres.
 - **Tema do sistema:** segue o modo claro ou escuro e a cor de destaque do GNOME (ou do Yaru, no Ubuntu).
 - **Processos:** ordene por CPU ou memória, busque por nome ou PID e encerre com o **X** (Shift+clique ou o botão **Forçar** do diálogo mandam SIGKILL).
-- **Agentes de IA:** janela de 5 horas e uso do dia do Claude Code, limites do Codex e do Antigravity (`agy usage`), conversas ativas de cada IA em abas (Claude, Codex, Gemini), sessões rodando e agentes do [Orca](https://orca.dev) com estado e última resposta.
+- **Abas:** Processos, IA e Contêineres e portas, para não rolar uma tela só.
+- **Agentes de IA:** limites do plano do Claude Code, do Codex e do Antigravity (os mesmos números do `/usage`, do `/status` e do `agy usage`), tokens do dia, conversas ativas de cada IA em abas (Claude, Codex, Gemini), sessões rodando e agentes do [Orca](https://orca.dev) com estado e última resposta.
 - **Personalizar (lápis no painel):** escolha o que vai na barra, o tema, a engrenagem e quantos processos mostrar, e reordene ou esconda cada card vendo o resultado na hora.
 - **Ações rápidas:** encerrar processo, iniciar, parar e reiniciar contêiner, e copiar porta. Todas pedem confirmação, que você pode desligar.
 - **Alertas:** CPU ou RAM alta por um tempo, porta pública nova e contêiner que parou sozinho.
@@ -130,7 +131,7 @@ GNOME Shell                                processo separado
 - **Ações:**
   - Encerrar processo só vale para processos do seu usuário, e o coletor confere se o nome ainda bate com o PID antes de agir.
   - Contêiner só aceita `start`, `stop` e `restart`.
-- **Agentes de IA:** sem chave de API, e quase tudo é leitura local; só o `agy usage` (se o agy estiver instalado) consulta o Google, a cada 3 minutos. Os logs do Claude Code e do Codex são lidos de forma incremental, e o `orca` só é chamado se estiver instalado. A leitura roda numa thread à parte e só fica ligada se o card ou o item IA da barra estiverem visíveis.
+- **Agentes de IA:** sem chave de API. Os limites do plano vêm do servidor de cada IA, no máximo a cada 3 minutos: a consulta do `/usage` com o login do Claude Code, o `codex app-server` e o `agy usage`. Os logs do Claude Code e do Codex são lidos de forma incremental, e o `orca` só é chamado se estiver instalado. A leitura roda numa thread à parte e só fica ligada se o card ou o item IA da barra estiverem visíveis.
 
 | Comando (stdin) | Efeito |
 |---|---|

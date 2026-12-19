@@ -10,7 +10,7 @@ const THEMES = [['auto', 'Do sistema'], ['light', 'Claro'], ['dark', 'Escuro']];
 const CARDS = [
     ['system', 'Sistema', 'Anéis de CPU, memória e temperatura, e o gráfico'],
     ['procs', 'Processos', 'Os que mais usam CPU ou memória, com busca'],
-    ['agents', 'Agentes de IA', 'Uso do Claude Code, do Codex e do Antigravity, sessões rodando e Orca'],
+    ['agents', 'Agentes de IA', 'Limites do plano e tokens do Claude Code, do Codex e do Antigravity, sessões rodando e Orca'],
     ['chats', 'Conversas ativas', 'Conversas das últimas 2 horas, numa aba por IA: Claude, Codex e Gemini'],
     ['ports', 'Portas abertas', null],
     ['containers', 'Contêineres', 'Docker'],

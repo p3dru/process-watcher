@@ -10,8 +10,14 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 - O `install.sh` grava de qual pasta a extensão foi instalada (`.origem`).
 - **Antigravity no card de agentes:** cota de 5 horas e da semana de cada grupo de modelos (Gemini; Claude e GPT), lida com `agy usage --json` a cada 3 minutos. Processos `agy` aparecem em "Rodando agora".
 - **Card "Conversas ativas":** conversas das últimas 2 horas numa aba por IA (Claude, Codex, Gemini), com título, último pedido, pasta, modelo e se o programa ainda está aberto. O Gemini junta Gemini CLI e Antigravity (`agy conversations list`).
+- **Abas no painel:** Processos (Sistema e Processos), IA (Agentes de IA e Conversas ativas) e Contêineres e portas. Só a aba aberta é desenhada.
+- **Limites do plano do Claude Code e do Codex**, com os mesmos números do `/usage` e do `/status`: o Claude pela consulta que o `/usage` faz (`api.anthropic.com/api/oauth/usage`, com o login do Claude Code), o Codex pelo `codex app-server` (`account/rateLimits/read`). Janela de 5 h, semana e limites por modelo, a cada 3 minutos. Os tokens dos logs ficam como referência.
+- **Docker em outros lugares:** o socket é procurado como o comando `docker` faz (`DOCKER_HOST`, contexto atual do Docker Desktop, rootless, Podman).
 
 ### Corrigido
+- **CTR:** contava só os 10 contêineres da lista; agora conta todos os que estão rodando.
+- **RAM:** o valor em GB ("usada") deixava buffers e cache de fora e não batia com o percentual ao lado; agora é total menos disponível, como o Monitor do Sistema.
+- **CPU dos processos e contêineres:** era por núcleo (podia passar de 100%); agora é a fatia da máquina inteira, como a CPU da barra.
 - **Tokens do Claude Code:** uma resposta com vários blocos (raciocínio, texto, ferramenta) vira várias linhas no log, e só a última tem a saída completa; o coletor contava a primeira e ficava abaixo do real. Agora conta o uso final de cada resposta, ignora mensagens `<synthetic>` e os totais incluem o cache, como o `/cost` e o `ccusage` (a parte de entrada/saída aparece numa linha à parte).
 
 ## [0.3.0] - 2026-12-14

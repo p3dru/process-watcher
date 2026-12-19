@@ -105,10 +105,17 @@ export default class Harness extends Extension {
                 log(`agents claude-block=${a?.claude?.block?.tokens} codex-5h=${a?.codex?.limits?.primary?.used} ` +
                     `agy-5h=${a?.agy?.groups?.[0]?.windows?.[0]?.used} chats-claude=${a?.chats?.claude?.total} orca=${a?.orca?.status}/${a?.orca?.total} sessions=${a?.sessions?.length}`);
                 log(`bar-ai ${indicator()?._barItems.ai.val.text}`);
+                // aba IA: cards de agentes e de conversas, sem os processos
+                const ind = indicator();
+                ind?.menu.open();
+                ind?._setTab('ai');
+                log(`tab-ai agents=${ind?._cards.agents.actor.visible} chats=${ind?._cards.chats.actor.visible} ` +
+                    `procs=${ind?._cards.procs.actor.visible}`);
             }],
+            [56, () => shot('07-aba-ia')],
             // modo de edição
-            [56, () => {
-                indicator()?.menu.open();
+            [57, () => {
+                indicator()?._setTab('procs');
                 indicator()?._setEditing(true);
             }],
             [59, () => {
@@ -119,20 +126,23 @@ export default class Harness extends Extension {
             [60, () => {
                 const ind = indicator();
                 ind._toggleCard('ports');
-                ind._moveCard('agents', -1);
+                ind._moveCard('chats', -1);
                 ind._setEditing(false);
+                ind._setTab('net');
                 ind._settings.set_string('theme', 'light');
             }],
             [63, () => {
                 const ind = indicator();
-                log(`layout ports-visible=${ind._cards.ports.actor.visible} order=${ind._order().join(',')}`);
+                log(`layout ports-visible=${ind._cards.ports.actor.visible} ` +
+                    `containers-visible=${ind._cards.containers.actor.visible} order=${ind._order().join(',')}`);
                 log(`light ${ind.menu.box.has_style_class_name('pw-light')}`);
                 shot('08-tema-claro');
             }],
             // busca de processo
             [64, () => {
                 const ind = indicator();
-                ind._settings.set_strv('cards-order', ['procs', 'system', 'agents', 'ports', 'containers']);
+                ind._setTab('procs');
+                ind._settings.set_strv('cards-order', ['procs', 'system', 'agents', 'chats', 'ports', 'containers']);
                 ind._settings.set_string('procs-sort', 'mem');
                 ind._toggleSearch();
                 ind._search.text = 'python';

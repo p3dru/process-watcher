@@ -11,7 +11,7 @@ Este documento cobre o que cada parte mostra, de onde vem cada número, cada op�
 | Onde | O que mostra |
 |---|---|
 | **Barra superior** | engrenagem 3D, CPU, RAM, CTR (contêineres rodando) e IA (sessões de agentes rodando) |
-| **Painel** (clique na barra) | cards: Sistema, Processos, Agentes de IA, Portas abertas, Contêineres |
+| **Painel** (clique na barra) | três abas: Processos (Sistema e Processos), IA (Agentes de IA e Conversas ativas) e Contêineres e portas |
 | **Modo de edição** (lápis no painel) | liga e desliga itens da barra, tema, engrenagem, quantidade de processos, ordem e visibilidade dos cards |
 | **Preferências** (engrenagem no painel) | tudo do modo de edição e mais: intervalos, alertas, ações |
 | **Notificações** | CPU ou RAM alta por um tempo, porta pública nova, contêiner que parou sozinho, ação que falhou |
@@ -28,8 +28,8 @@ Este documento cobre o que cada parte mostra, de onde vem cada número, cada op�
 |---|---|---|
 | Engrenagem | gira a cada leitura; 1 a 3 quadros por vez, mais rápido com a CPU alta | 8 quadros PNG renderizados com o Sculta (`art/`) |
 | **CPU** | uso total de CPU, em % | `psutil.cpu_percent()` |
-| **RAM** | memória usada, em % | `psutil.virtual_memory().percent` |
-| **CTR** | número de **contêineres Docker rodando** | API do Docker pelo socket `/var/run/docker.sock`. Mostra `–` sem Docker ou sem permissão |
+| **RAM** | memória usada, em %: total menos a disponível (a mesma conta do Monitor do Sistema) | `psutil.virtual_memory()` |
+| **CTR** | número de **contêineres Docker rodando** (todos, não só os 10 da lista) | API do Docker pelo socket, procurado como o comando `docker` faz: `DOCKER_HOST`, o contexto atual (`docker context use`, como o do Docker Desktop), `/var/run/docker.sock`, `$XDG_RUNTIME_DIR/docker.sock` (rootless), `~/.docker/desktop/docker.sock` e o socket do Podman. Mostra `–` sem Docker ou sem permissão |
 | **IA** | número de **sessões de agentes de IA rodando** (processos `claude`, `codex`, etc. do seu usuário, uma por pasta) | lista de processos. Mostra `–` se o card de agentes e o item IA estiverem desligados |
 | ⚠ | o coletor não conseguiu subir | quase sempre falta o `python3-psutil` |
 
@@ -39,7 +39,15 @@ Cada item pode ser ligado ou desligado no modo de edição ou nas preferências.
 
 ## 3. Painel
 
-O painel tem um cabeçalho fixo (ícone, "Sistema", tempo ligado, número de processos e carga, e os botões de lápis e de preferências) e, embaixo, os cards. Se não couberem na tela, os cards rolam.
+O painel tem um cabeçalho fixo (ícone, "Sistema", tempo ligado, número de processos e carga, e os botões de lápis e de preferências), uma linha de **abas** e, embaixo, os cards da aba aberta. Se não couberem na tela, os cards rolam.
+
+| Aba | Cards |
+|---|---|
+| **Processos** (abre nela) | Sistema (anéis e gráfico) e Processos |
+| **IA** | Agentes de IA e Conversas ativas |
+| **Contêineres e portas** | Contêineres e Portas abertas |
+
+Só a aba aberta é desenhada; as outras são desenhadas ao trocar. No modo de edição, subir e descer mudam a ordem dentro da aba.
 
 Quando o GitHub tem uma versão nova, aparece um aviso logo abaixo do cabeçalho, com o botão **Atualizar** (veja a [seção 6.1](#61-atualizações-da-extensão)).
 
@@ -56,6 +64,7 @@ Quando o GitHub tem uma versão nova, aparece um aviso logo abaixo do cabeçalho
 | Parte | Como funciona |
 |---|---|
 | Botões **CPU** / **RAM** | ordenam a lista. Com RAM, a barrinha mostra a fatia da memória total |
+| CPU de cada processo | fatia da máquina inteira (0 a 100%), como o Monitor do Sistema e a barra. Antes era por núcleo e um processo podia passar de 100% |
 | Lupa | abre a busca. Busca por parte do nome ou pelo PID exato, em **todos** os processos (o coletor inclui os que batem, até 50). Esc limpa |
 | Quantidade | 3 a 20 (padrão 5), no modo de edição ou nas preferências |
 | **X** | encerra o processo. Só aparece nos processos do seu usuário |
@@ -73,33 +82,37 @@ Proteções: só processos do seu usuário; o coletor confere se o nome ainda ba
 
 ![Tema claro com o card de agentes](tema-claro.png)
 
-Quase tudo vem de arquivos e comandos locais, sem chave de API. A exceção é o Antigravity: o `agy usage` pergunta a cota aos servidores do Google, com o login que o próprio agy já tem.
+Os **limites do plano** (o percentual de cada janela) só existem no servidor, então vêm da mesma fonte que cada programa usa: o `/usage` do Claude Code, o `/status` do Codex (`codex app-server`) e o `agy usage`. Cada uma é consultada no máximo a cada 3 minutos; se falhar, fica a última leitura boa, com a hora dela. Os tokens vêm dos logs locais. Nenhuma chave de API é usada: só o login que cada programa já tem.
 
 #### Claude Code
 
 | Linha | Significado |
 |---|---|
-| **Janela de 5 h** | tokens usados na janela atual (cache incluído) e quando ela renova |
-| hoje · 7 dias · respostas | tokens de hoje (desde meia-noite, hora local), dos últimos 7 dias e respostas de hoje, cache incluído |
+| **Janela de 5 h**, **Semana**, **Semana · modelo** | percentual usado de cada limite do plano e quando renova, os mesmos números do `/usage` |
+| **Janela de 5 h** em tokens | só quando o percentual não está disponível (sem login de assinatura, por exemplo): tokens usados na janela atual, cache incluído |
+| tokens hoje · 7 dias · respostas | tokens de hoje (desde meia-noite, hora local), dos últimos 7 dias e respostas de hoje, cache incluído |
 | hoje: entrada/saída + cache | o total de hoje separado em entrada + saída e cache |
 | modelos | os modelos mais usados hoje |
 
-- **Fonte:** `~/.claude/projects/<projeto>/<sessão>.jsonl` (também `$CLAUDE_CONFIG_DIR` e `~/.config/claude`). Cada resposta do Claude grava ali o uso de tokens.
+- **Limites do plano:** `GET https://api.anthropic.com/api/oauth/usage`, a consulta que o `/usage` do Claude Code faz, com o login do Claude Code (`~/.claude/.credentials.json`, só o token de acesso). O token é lido do arquivo a cada consulta e só vai para a Anthropic; nada é gravado. Com o login vencido, o card pede para abrir o Claude Code (ele renova sozinho). Esse endpoint não é documentado: se mudar, o card volta para a janela em tokens.
+- **Tokens:** `~/.claude/projects/<projeto>/<sessão>.jsonl` (também `$CLAUDE_CONFIG_DIR` e `~/.config/claude`). Cada resposta do Claude grava ali o uso de tokens.
 - **Janela de 5 horas:** calculada como o Claude faz: começa na hora cheia da primeira mensagem depois de um intervalo e dura 5 horas.
 - **Cache:** os totais incluem os tokens de cache (leitura e criação), como o `/cost` do Claude Code e o `ccusage`. A linha de baixo mostra quanto disso é entrada + saída.
 - **Uma resposta, várias linhas:** o Claude Code grava uma linha por bloco da resposta (raciocínio, texto, ferramenta), com o mesmo id; as primeiras trazem a saída parcial do streaming. Cada resposta conta uma vez, com o maior valor visto. Mensagens `<synthetic>` (geradas pelo próprio Claude Code, sem API) ficam de fora.
 - **Leitura incremental:** só o que foi acrescentado desde a última leitura; arquivos sem mudança há mais de 7 dias são ignorados.
-- **Limite:** o Claude Code não grava **quanto do limite do plano** você já usou, e não há API pública para isso. Por isso o card mostra o **uso** da janela, não "faltam X%".
+- **Tokens × limite:** o limite do plano não é contado em tokens fixos (varia com o modelo e com o plano), por isso o percentual vem do servidor e os tokens ficam só como referência.
 
 #### Codex
 
 | Linha | Significado |
 |---|---|
-| **Janela de 5 h** e **Semana** | percentual usado de cada limite do plano e quando renova |
-| hoje · 7 dias | tokens usados |
+| **Janela de 5 h** e **Semana** | percentual usado de cada limite do plano e quando renova, os mesmos números do `/status` |
+| outros limites | limites extras da conta (de um modelo específico, por exemplo), com o nome dele |
+| tokens hoje · 7 dias | tokens usados |
 
-- **Fonte:** `~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl` (ou `$CODEX_HOME`). Os eventos `token_count` trazem os tokens e, quando o plano tem limite, `rate_limits` com o percentual de cada janela.
-- O percentual é o da **última resposta** do Codex. Se a janela já renovou desde então, a linha some até a próxima resposta.
+- **Limites do plano:** `codex app-server` (o servidor JSON-RPC que vem no próprio `codex`), método `account/rateLimits/read`. O Codex pergunta ao servidor com o login dele.
+- **Se o app-server falhar** (Codex antigo, sem login), o card usa o percentual da **última resposta** gravada nos logs e avisa. Esse número só muda quando você usa o Codex, por isso podia ficar diferente do `/status`.
+- **Tokens:** `~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl` (ou `$CODEX_HOME`), eventos `token_count`.
 
 #### Antigravity
 
@@ -155,7 +168,7 @@ Portas TCP em escuta e UDP sem destino. **Pública** (amarelo) escuta em todos o
 
 ### 3.6 Contêineres
 
-Até 10 contêineres, rodando primeiro, com CPU e memória (amostradas a cada 2× o intervalo do Docker, no mínimo 10 s). Botões: reiniciar e parar (rodando) ou iniciar (parado). Uma parada feita por você não gera alerta de "contêiner parou".
+Até 10 contêineres, rodando primeiro, com CPU e memória (amostradas a cada 2× o intervalo do Docker, no mínimo 10 s). A CPU é a fatia da máquina inteira (0 a 100%), como na lista de processos; o `docker stats` mostra por núcleo e pode passar de 100%. Botões: reiniciar e parar (rodando) ou iniciar (parado). Uma parada feita por você não gera alerta de "contêiner parou".
 
 ---
 
@@ -359,7 +372,7 @@ Para gastar menos: aumente os intervalos, ou esconda o card de agentes e o item 
 
 ## 9. Segurança e privacidade
 
-- Nenhum dado sai da máquina. Os acessos à rede são o `git fetch` do aviso de versão nova, na pasta do repositório, com as suas credenciais do git (desligue em Preferências se preferir), e o `agy usage`, que o próprio agy faz ao Google se ele estiver instalado. O Docker é um socket local e o Orca é um comando local.
+- Nenhum dado sai da máquina. Os acessos à rede são o `git fetch` do aviso de versão nova, na pasta do repositório, com as suas credenciais do git (desligue em Preferências se preferir), e as consultas de limite do plano: `api.anthropic.com/api/oauth/usage` com o login do Claude Code, `codex app-server` e `agy usage` (estes dois feitos pelo próprio programa). Elas só rodam com o card de agentes, o de conversas ou o item IA visível, no máximo a cada 3 minutos. O Docker é um socket local e o Orca é um comando local.
 - Os logs de IA são só lidos, nunca alterados. A última resposta de um agente do Orca e o último pedido de cada conversa ativa aparecem no painel: lembre disso ao compartilhar a tela (ou esconda os cards no modo de edição).
 - Ações (encerrar processo, contêineres) só acontecem quando você clica, pedem confirmação por padrão e são limitadas ao seu usuário.
 

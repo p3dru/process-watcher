@@ -135,6 +135,10 @@
 .pw-chip-small { font-size: 7.5pt; padding: 1px 7px; }
 .pw-chat-tabs { spacing: 4px; padding-bottom: 6px; }
 
+/* abas do painel */
+.pw-tabs { spacing: 6px; padding: 2px 0 8px 0; }
+.pw-tab { font-size: 9.5pt; padding: 4px 12px; }
+
 /* modo de edição */
 .pw-edit { spacing: 6px; border-color: rgba(255, 255, 255, 0.14); }
 .pw-edit-row { spacing: 5px; min-height: 24px; }
